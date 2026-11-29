@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html>
+<head><title>Dashboard - VGA</title></head>
+<body class="dashboard">
+  <div class="container">
+    <h1 class="page-title">Sample Golfer</h1>
+    <div class="profile-card">
+      <div class="stat-label">Handicap</div><div class="stat-value">12.4</div>
+      <div class="stat-label">Flight</div><div class="stat-value">A</div>
+      <div class="stat-label">Region</div><div class="stat-value">West</div>
+      <div class="stat-label">State</div><div class="stat-value">NV</div>
+    </div>
+    <div class="stats-card">
+      <div class="stat-label">Best Round</div><div class="stat-value">74</div>
+      <div class="stat-label">Average Score</div><div class="stat-value">82.1</div>
+      <div class="stat-label">Season Events</div><div class="stat-value">6</div>
+      <div class="stat-label">Total Events</div><div class="stat-value">42</div>
+      <div class="stat-label">Awards</div><div class="stat-value">1</div>
+    </div>
+
+    <h4>Rankings</h4>
+    <div class="ranking">
+      <div class="ranking-kind">State</div>
+      <div class="rank">12</div>
+      <div class="points">340</div>
+    </div>
+    <div class="ranking">
+      <div class="ranking-kind">AFC</div>
+      <div class="rank">48</div>
+      <div class="points">210</div>
+    </div>
+    <div class="ranking">
+      <div class="ranking-kind">National</div>
+      <div class="rank">120</div>
+      <div class="points">180</div>
+    </div>
+
+    <h4>Upcoming Events</h4>
+    <table id="upcoming-events" class="table">
+      <thead><tr><th>Event</th><th>Date</th><th>Venue</th></tr></thead>
+      <tbody>
+        <tr><td>Demo Open</td><td>Mar 1 2026</td><td>Sample Links</td></tr>
+        <tr><td>Example Classic</td><td>Apr 12 2026</td><td>Example GC</td></tr>
+      </tbody>
+    </table>
+
+    <h4>Tournament History</h4>
+    <table id="tournament-history" class="table dataTable">
+      <thead>
+        <tr>
+          <th>Tournament</th><th>Course</th><th>Date</th><th>Flight</th>
+          <th>Tee</th><th>Slope</th><th>Rating</th><th>Diff</th>
+          <th>Gross</th><th>Net</th><th>Pos</th><th>Points</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Spring Demo</td><td>Sample Links</td><td>2025-03-01</td><td>A</td>
+          <td>White</td><td>128</td><td>71.2</td><td>10.2</td>
+          <td>82</td><td>70</td><td>5</td><td>25</td>
+        </tr>
+        <tr>
+          <td>Autumn Example</td><td>Example GC</td><td>2025-09-15</td><td>A</td>
+          <td>Blue</td><td>130</td><td>72.0</td><td>9.1</td>
+          <td>80</td><td>68</td><td>3</td><td>40</td>
+        </tr>
+        <tr>
+          <td>Winter Classic</td><td>Demo Hills</td><td>2025-12-01</td><td>B</td>
+          <td>White</td><td>120</td><td>69.5</td><td>12.0</td>
+          <td>86</td><td>74</td><td>8</td><td>10</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <script>
+    // Synthetic Chart.js-like series for parsers
+    var handicapChart = {
+      labels: ["2025-01", "2025-03", "2025-05", "2025-07", "2025-09"],
+      datasets: [{
+        label: "handicap",
+        data: [14.2, 13.8, 13.1, 12.7, 12.4]
+      }]
+    };
+    var scoreChart = {
+      labels: ["R1", "R2", "R3", "R4", "R5"],
+      datasets: [{
+        label: "gross scores",
+        data: [84, 81, 79, 82, 80]
+      }]
+    };
+  </script>
+</body>
+</html>

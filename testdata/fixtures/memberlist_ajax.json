@@ -1,0 +1,9 @@
+{
+  "draw": 1,
+  "recordsTotal": 3,
+  "recordsFiltered": 2,
+  "data": [
+    ["Sample Golfer", "12.4", "A"],
+    ["Demo Player", "15.1", "B"]
+  ]
+}

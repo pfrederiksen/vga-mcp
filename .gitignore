@@ -1,0 +1,48 @@
+# Binaries
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+/vga-mcp
+/bin/
+/dist/
+
+# Test / coverage
+*.test
+*.out
+coverage.out
+coverage.html
+
+# Go workspace
+go.work
+go.work.sum
+
+# Secrets and local state
+.env
+*.env
+secrets
+**/secrets
+cookies.json
+*.cookies
+*.jar
+.cache/
+cache/
+*.snapshot.json
+snapshot.json
+snapshot_*.json
+
+# Live dumps (never commit)
+**/live/
+**/dumps/
+*_live.html
+*_dump.html
+
+# IDE / OS
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db

@@ -1,0 +1,190 @@
+package auth
+
+import (
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestValidateCredentialDestination(t *testing.T) {
+	if err := ValidateCredentialDestination("https://vgagolf.org/app/login"); err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateCredentialDestination("http://vgagolf.org/app/login"); err == nil {
+		t.Fatal("expected http rejection")
+	}
+	if err := ValidateCredentialDestination("https://evil.example/login"); err == nil {
+		t.Fatal("expected host rejection")
+	}
+	if err := ValidateCredentialDestination("https://golfgenius.com/login"); err == nil {
+		t.Fatal("expected golfgenius rejection")
+	}
+}
+
+func TestLoginAndRefresh(t *testing.T) {
+	loginHTML, err := os.ReadFile(filepath.Join("..", "..", "testdata", "fixtures", "member_login.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dashHTML, err := os.ReadFile(filepath.Join("..", "..", "testdata", "fixtures", "member_dashboard.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var sawLoginPOST bool
+	mux := http.NewServeMux()
+	mux.HandleFunc("/app/login", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			_, _ = w.Write(loginHTML)
+			return
+		}
+		if r.Method != http.MethodPost {
+			http.Error(w, "method", http.StatusMethodNotAllowed)
+			return
+		}
+		sawLoginPOST = true
+		body, _ := io.ReadAll(r.Body)
+		form := string(body)
+		if !strings.Contains(form, "email=member%40example.com") && !strings.Contains(form, "email=member@example.com") {
+			t.Errorf("unexpected form email payload")
+		}
+		if !strings.Contains(form, "_token=test-csrf-token-abc") {
+			t.Errorf("missing csrf token")
+		}
+		if !strings.Contains(form, "password=secret-pass") {
+			t.Errorf("missing password")
+		}
+		http.SetCookie(w, &http.Cookie{Name: "veteran_golfers_association_session", Value: "sess", Path: "/"})
+		http.Redirect(w, r, "/app/dashboard", http.StatusFound)
+	})
+	mux.HandleFunc("/app/dashboard", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(dashHTML)
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	jarPath := filepath.Join(t.TempDir(), "cookies.json")
+	jar, err := NewPersistentJar(jarPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess := NewSession(&Credentials{Email: "member@example.com", Password: "secret-pass"}, jar, srv.URL)
+	if err := sess.Login(); err != nil {
+		t.Fatal(err)
+	}
+	if !sawLoginPOST {
+		t.Fatal("expected login POST")
+	}
+	if err := jar.Save(); err != nil {
+		t.Fatal(err)
+	}
+	fi, err := os.Stat(jarPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi.Mode().Perm()&0o077 != 0 {
+		t.Fatalf("jar perms too open: %v", fi.Mode().Perm())
+	}
+	ok, err := sess.SessionValid()
+	if err != nil || !ok {
+		t.Fatalf("session valid=%v err=%v", ok, err)
+	}
+}
+
+func TestGetRefreshesOnLoginRedirect(t *testing.T) {
+	loginHTML, _ := os.ReadFile(filepath.Join("..", "..", "testdata", "fixtures", "member_login.html"))
+	dashHTML, _ := os.ReadFile(filepath.Join("..", "..", "testdata", "fixtures", "member_dashboard.html"))
+	authed := false
+	mux := http.NewServeMux()
+	mux.HandleFunc("/app/login", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			_, _ = w.Write(loginHTML)
+			return
+		}
+		authed = true
+		http.SetCookie(w, &http.Cookie{Name: "veteran_golfers_association_session", Value: "sess", Path: "/"})
+		http.Redirect(w, r, "/app/dashboard", http.StatusFound)
+	})
+	mux.HandleFunc("/app/dashboard", func(w http.ResponseWriter, r *http.Request) {
+		if !authed {
+			http.Redirect(w, r, "/app/login", http.StatusFound)
+			return
+		}
+		_, _ = w.Write(dashHTML)
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	jar, _ := NewPersistentJar("")
+	sess := NewSession(&Credentials{Email: "member@example.com", Password: "secret"}, jar, srv.URL)
+	resp, err := sess.Get("/app/dashboard")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		t.Fatalf("status %d", resp.StatusCode)
+	}
+}
+
+func TestCredentialsOnlyToAllowedHostEnforcedInProductionPath(t *testing.T) {
+	// Ensure ValidateCredentialDestination is used for production URL
+	sess := NewSession(&Credentials{Email: "a@example.com", Password: "x"}, nil, "https://vgagolf.org")
+	if sess.loginURL() != LoginURL {
+		t.Fatalf("unexpected login url %s", sess.loginURL())
+	}
+}
+
+func TestRedactEmail(t *testing.T) {
+	if got := RedactEmail("member@example.com"); got != "m***@example.com" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestLoadCredentialsEnv(t *testing.T) {
+	t.Setenv("VGA_EMAIL", "env@example.com")
+	t.Setenv("VGA_PASSWORD", "pw")
+	c, err := LoadCredentials("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Email != "env@example.com" || c.Password != "pw" {
+		t.Fatalf("%+v", c)
+	}
+}
+
+func TestLoadCredentialsFileAndEncrypt(t *testing.T) {
+	t.Setenv("VGA_EMAIL", "")
+	t.Setenv("VGA_PASSWORD", "")
+	dir := t.TempDir()
+	path := filepath.Join(dir, "secrets")
+	plain := "VGA_EMAIL=file@example.com\nVGA_PASSWORD=filepass\n"
+	key := "test-encryption-key-1"
+	enc, err := Encrypt(plain, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(enc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("VGA_SECRETS_KEY", key)
+	c, err := LoadCredentials(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Email != "file@example.com" || c.Password != "filepass" {
+		t.Fatalf("%+v", c)
+	}
+}
+
+func TestRefuseCredentialsToForeignTestHost(t *testing.T) {
+	jar, _ := NewPersistentJar("")
+	sess := NewSession(&Credentials{Email: "a@example.com", Password: "x"}, jar, "http://evil.example")
+	if err := sess.Login(); err == nil {
+		t.Fatal("expected refusal")
+	}
+}

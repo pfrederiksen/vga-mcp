@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Login</title>
+  <meta name="csrf-token" content="test-csrf-token-abc">
+</head>
+<body>
+  <form method="POST" action="/app/login">
+    <input type="hidden" name="_token" value="test-csrf-token-abc">
+    <input type="email" name="email">
+    <input type="password" name="password">
+    <button type="submit">Login</button>
+  </form>
+</body>
+</html>

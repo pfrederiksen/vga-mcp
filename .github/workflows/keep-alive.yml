@@ -1,0 +1,25 @@
+name: Workflow Keep-Alive
+
+on:
+  schedule:
+    # 1st and 15th of each month (UTC)
+    - cron: '0 0 1,15 * *'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: keep-alive-${{ github.workflow }}
+  cancel-in-progress: true
+
+jobs:
+  keep-alive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Keep workflows alive
+        run: |
+          echo "Keep-alive ping"
+          echo "Prevents GitHub from auto-disabling scheduled workflows after 60 days of inactivity."

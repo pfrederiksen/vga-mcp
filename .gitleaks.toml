@@ -1,0 +1,22 @@
+# Gitleaks configuration for vga-mcp
+title = "gitleaks config"
+
+[allowlist]
+description = "Allowlist for test data and false positives"
+
+paths = [
+    '''.*_test\.go$''',
+    '''.*test.*\.go$''',
+    '''testdata/fixtures/.*''',
+]
+
+regexes = [
+    '''test-encryption-key-\d+''',
+    '''test-csrf-token-abc''',
+    '''secret-pass''',
+]
+
+stopwords = [
+    '''test-encryption-key''',
+    '''example.com''',
+]
