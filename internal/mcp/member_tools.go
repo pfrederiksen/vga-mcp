@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"github.com/mark3labs/mcp-go/mcp"
 
@@ -50,9 +51,32 @@ func (s *Server) registerMemberTools() {
 		mcp.WithDescription("List the member's upcoming events from the dashboard."),
 	), s.handleMyUpcomingEvents)
 
+	s.MCP.AddTool(mcp.NewTool("find_events",
+		mcp.WithDescription("Upcoming VGA events from the member portal's Find Events page, sorted by date. "+
+			"With resolve_links (default true) each event gets event_url, the public Golf Genius event site "+
+			"(details, tee sheets, registration info). Read-only: never registers or pays."),
+		mcp.WithString("state", mcp.Description("Two-letter state code (e.g. UT) or 'all'"), mcp.Required()),
+		mcp.WithString("query", mcp.Description("Optional course/city/title substring")),
+		mcp.WithString("date_from", mcp.Description("Optional YYYY-MM-DD lower bound")),
+		mcp.WithString("date_to", mcp.Description("Optional YYYY-MM-DD upper bound")),
+		mcp.WithString("resolve_links", mcp.Description("true (default) or false")),
+		mcp.WithString("limit", mcp.Description("Max events returned (default 25, max 50)")),
+	), s.handleFindEvents)
+
+	s.MCP.AddTool(mcp.NewTool("find_results",
+		mcp.WithDescription("Past VGA events from the member portal's View Results page, newest first, "+
+			"with result_id (for tournament_results) and the portal results URL."),
+		mcp.WithString("state", mcp.Description("Two-letter state code (e.g. NV) or 'all'"), mcp.Required()),
+		mcp.WithString("query", mcp.Description("Optional course/city/title substring")),
+		mcp.WithString("date_from", mcp.Description("Optional YYYY-MM-DD lower bound")),
+		mcp.WithString("date_to", mcp.Description("Optional YYYY-MM-DD upper bound")),
+		mcp.WithString("page", mcp.Description("Page number (default 1)")),
+		mcp.WithString("page_size", mcp.Description("Page size (default 25, max 100)")),
+	), s.handleFindResults)
+
 	s.MCP.AddTool(mcp.NewTool("tournament_results",
-		mcp.WithDescription("Past tournament scorecards (street addresses omitted by default)."),
-		mcp.WithString("tournament_id", mcp.Description("Past tournament id (numeric)"), mcp.Required()),
+		mcp.WithDescription("Past tournament scorecards (street addresses omitted). Get ids from find_results."),
+		mcp.WithString("tournament_id", mcp.Description("Past tournament id (numeric, from find_results)"), mcp.Required()),
 		mcp.WithString("round", mcp.Description("Optional round filter")),
 		mcp.WithString("page", mcp.Description("Reserved for paging")),
 	), s.handleTournamentResults)
@@ -60,7 +84,7 @@ func (s *Server) registerMemberTools() {
 	s.MCP.AddTool(mcp.NewTool("leaderboards",
 		mcp.WithDescription("Official VGA leaderboards: rankings | afc | liberty."),
 		mcp.WithString("kind", mcp.Description("rankings, afc, or liberty"), mcp.Required()),
-		mcp.WithString("year", mcp.Description("Year (used by liberty standings)")),
+		mcp.WithString("year", mcp.Description("Optional season year (default: current portal page)")),
 		mcp.WithString("location", mcp.Description("Optional location filter")),
 		mcp.WithString("region", mcp.Description("Optional region filter")),
 		mcp.WithString("division", mcp.Description("Optional division filter")),
@@ -316,4 +340,109 @@ func (s *Server) handleLookupMember(ctx context.Context, req mcp.CallToolRequest
 		return toolErr(err)
 	}
 	return toolResultJSON(res)
+}
+
+const (
+	defaultFindLimit = 25
+	maxFindLimit     = 50
+	maxResolveLinks  = 25
+)
+
+func (s *Server) handleFindEvents(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	_ = ctx
+	if err := s.requirePortal(); err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+	f, err := listingFilterArgs(req)
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+	limit, err := validate.PageSize(argString(req, "limit"), defaultFindLimit, maxFindLimit)
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+	resolve := true
+	switch strings.ToLower(strings.TrimSpace(argString(req, "resolve_links"))) {
+	case "", "true", "yes", "1":
+	case "false", "no", "0":
+		resolve = false
+	default:
+		return mcp.NewToolResultError("resolve_links must be true or false"), nil
+	}
+	events, err := s.Portal.FindEvents()
+	if err != nil {
+		return toolErr(err)
+	}
+	filtered := portal.FilterAndSortListing(events, f, false)
+	total := len(filtered)
+	if len(filtered) > limit {
+		filtered = filtered[:limit]
+	}
+	if resolve {
+		filtered = s.Portal.ResolveEventLinks(filtered, maxResolveLinks)
+	}
+	return toolResultJSON(map[string]any{
+		"total":       total,
+		"portal_page": portal.FindEventsURL,
+		"events":      filtered,
+	})
+}
+
+func (s *Server) handleFindResults(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	_ = ctx
+	if err := s.requirePortal(); err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+	f, err := listingFilterArgs(req)
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+	page, err := validate.Page(argString(req, "page"), 1)
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+	size, err := validate.PageSize(argString(req, "page_size"), 25, validate.MaxPageSize)
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+	events, err := s.Portal.ViewResults()
+	if err != nil {
+		return toolErr(err)
+	}
+	filtered := portal.FilterAndSortListing(events, f, true)
+	total := len(filtered)
+	start := (page - 1) * size
+	if start > total {
+		start = total
+	}
+	end := start + size
+	if end > total {
+		end = total
+	}
+	return toolResultJSON(map[string]any{
+		"total":       total,
+		"page":        page,
+		"portal_page": portal.ViewResultsURL,
+		"results":     filtered[start:end],
+	})
+}
+
+func listingFilterArgs(req mcp.CallToolRequest) (portal.ListingFilter, error) {
+	state, err := validate.StateCode(argString(req, "state"))
+	if err != nil {
+		return portal.ListingFilter{}, err
+	}
+	query, err := validate.Query(argString(req, "query"), false)
+	if err != nil {
+		return portal.ListingFilter{}, err
+	}
+	from, err := validate.DateYYYYMMDD(argString(req, "date_from"))
+	if err != nil {
+		return portal.ListingFilter{}, err
+	}
+	to, err := validate.DateYYYYMMDD(argString(req, "date_to"))
+	if err != nil {
+		return portal.ListingFilter{}, err
+	}
+	return portal.ListingFilter{State: state, Query: query, DateFrom: from, DateTo: to}, nil
 }

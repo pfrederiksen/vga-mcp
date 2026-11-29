@@ -374,6 +374,12 @@ func (s *Session) AuthStatus() Status {
 		return st
 	}
 	ok, err := s.SessionValid()
+	if err == nil && !ok {
+		// No session yet (first call) or it expired: log in once and recheck.
+		if s.Login() == nil {
+			ok, err = s.SessionValid()
+		}
+	}
 	st.SessionValid = err == nil && ok
 	return st
 }

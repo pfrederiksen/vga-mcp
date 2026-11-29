@@ -15,7 +15,13 @@ Member mode is **off by default**. Public tools work with zero credentials.
 
 ## Forbidden paths
 
-No code paths for: register, pay, withdraw, edit profile, score entry, `/app/benefits`, `/app/manage-subscription`, `/app/user-profile`, bulk `/app/view-user/{id}`, or anything on `golfgenius.com`.
+No code paths for: register, pay, withdraw, edit profile, score entry, `/app/benefits`, `/app/manage-subscription`, `/app/user-profile`, bulk `/app/view-user/{id}`, the dashboard acknowledgment `POST`, or any Golf Genius page.
+
+The one Golf Genius request is the event-link lookup in `find_events`: a single cookie-less `GET` to `https://www.golfgenius.com/sso_gg` that does not follow the redirect and keeps only a `/websites/<id>` or `/pages/<id>` path. The token-bearing link is never returned, cached on disk or logged. See [tools.md](tools.md#event-links).
+
+## Memory
+
+The national rankings table and the results listing are several MB. Parsed rows are cached instead of raw HTML, and the listings use a streaming tokenizer. On small hosts, set `GOMEMLIMIT` (for example `96MiB` under a 128 MB container limit).
 
 ## CI
 

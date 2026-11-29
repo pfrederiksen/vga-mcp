@@ -2,7 +2,7 @@
 
 **Scope:** vga-mcp MCP server — public WordPress scrapers, optional member portal (read-only), Streamable HTTP transport, CI/release packaging.  
 **Date:** 2026-11-29  
-**Out of scope:** Golf Genius, registration/payment/profile mutation, shared multi-tenant hosting.
+**Out of scope:** Golf Genius beyond the event-link redirect lookup (S17), registration/payment/profile mutation, shared multi-tenant hosting.
 
 ## Threat model
 
@@ -36,6 +36,8 @@ Assumptions: single-user process; credentials are the operator’s own; CI never
 | S14 | Low | CI used floating action tags / gitleaks-action | Pin SHAs; download+checksum gitleaks; govulncheck job |
 | S15 | Low | Course API key could appear in fmt of client | Redacted `String`/`GoString` on course client |
 | S16 | Info | Parsers unbounded on hostile HTML | Row caps; malformed + fuzz tests |
+| S17 | Medium | Portal Register links carry a Golf Genius SSO token | Token links stay in an unexported field (never serialized); resolver does one cookie-less `GET` to `https://www.golfgenius.com/sso_gg` only, never follows redirects, accepts only same-host `/websites/<id>` or `/pages/<id>` targets, and returns generic errors that never include the URL |
+| S18 | Low | Multi-MB member pages could pressure a 128 MB container | Cache parsed rows, not HTML; streaming tokenizer for listings; `GOMEMLIMIT` guidance |
 
 ## Residual risks
 

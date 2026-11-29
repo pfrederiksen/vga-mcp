@@ -33,12 +33,16 @@ func ParseTournamentHistory(r io.Reader, f HistoryFilter) ([]TournamentHistoryRo
 	}
 
 	var rows []TournamentHistoryRow
-	doc.Find("table").Each(func(_ int, table *goquery.Selection) {
+	tables := doc.Find("table#empTable22")
+	if tables.Length() == 0 {
+		tables = doc.Find("table")
+	}
+	tables.Each(func(_ int, table *goquery.Selection) {
 		headers := lowerHeaders(table)
-		if !containsAny(headers, "tournament", "course", "gross", "net", "points", "diff") {
+		if !containsAny(headers, "tournament") || !containsAny(headers, "gross", "net", "diff") {
 			return
 		}
-		table.Find("tbody tr").Each(func(_ int, tr *goquery.Selection) {
+		bodyRows(table).Each(func(_ int, tr *goquery.Selection) {
 			if len(rows) >= maxParsedRows {
 				return
 			}
@@ -50,7 +54,7 @@ func ParseTournamentHistory(r io.Reader, f HistoryFilter) ([]TournamentHistoryRo
 			if f.Query != "" && !strings.Contains(strings.ToLower(row.Tournament+" "+row.Course), strings.ToLower(f.Query)) {
 				return
 			}
-			if f.Flight != "" && !strings.EqualFold(row.Flight, f.Flight) {
+			if f.Flight != "" && !flightMatches(row.Flight, f.Flight) {
 				return
 			}
 			rows = append(rows, row)
@@ -91,7 +95,7 @@ func mapHistoryRow(headers, cells []string) TournamentHistoryRow {
 	if len(headers) >= 3 {
 		row.Tournament = get(idx("tournament", "event"))
 		row.Course = get(idx("course"))
-		row.Date = get(idx("date"))
+		row.Date = isoFromMDY(strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(get(idx("date"))), "</")))
 		row.Flight = get(idx("flight"))
 		row.Tee = get(idx("tee"))
 		row.Slope = get(idx("slope"))

@@ -188,3 +188,39 @@ func TestRefuseCredentialsToForeignTestHost(t *testing.T) {
 		t.Fatal("expected refusal")
 	}
 }
+
+func TestAuthStatusLogsInWhenNoSession(t *testing.T) {
+	loginHTML, err := os.ReadFile(filepath.Join("..", "..", "testdata", "fixtures", "member_login.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	posts := 0
+	mux := http.NewServeMux()
+	mux.HandleFunc("/app/login", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			_, _ = w.Write(loginHTML)
+			return
+		}
+		posts++
+		http.SetCookie(w, &http.Cookie{Name: "veteran_golfers_association_session", Value: "sess", Path: "/"})
+		http.Redirect(w, r, "/app/dashboard", http.StatusFound)
+	})
+	mux.HandleFunc("/app/dashboard", func(w http.ResponseWriter, r *http.Request) {
+		if _, err := r.Cookie("veteran_golfers_association_session"); err != nil {
+			http.Redirect(w, r, "/app/login", http.StatusFound)
+			return
+		}
+		_, _ = w.Write([]byte("<html>dashboard</html>"))
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	jar, _ := NewPersistentJar("")
+	sess := NewSession(&Credentials{Email: "member@example.com", Password: "secret-pass"}, jar, srv.URL)
+	st := sess.AuthStatus()
+	if !st.MemberModeEnabled || !st.SessionValid || posts != 1 {
+		t.Fatalf("status=%+v posts=%d", st, posts)
+	}
+	if st2 := sess.AuthStatus(); !st2.SessionValid || posts != 1 {
+		t.Fatalf("second status=%+v posts=%d", st2, posts)
+	}
+}

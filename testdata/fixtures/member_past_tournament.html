@@ -2,31 +2,144 @@
 <html>
 <head><title>Past Tournament</title></head>
 <body>
-  <h1>Spring Demo Invitational</h1>
-  <div class="stat-label">Date</div><div class="stat-value">2025-03-01</div>
-  <div class="stat-label">Course</div><div class="stat-value">Sample Links</div>
-
-  <h3>Round 1</h3>
-  <table>
-    <thead>
-      <tr>
-        <th>Points</th><th>Name</th><th>Flight</th><th>Tee</th>
-        <th>Slope</th><th>Rating</th><th>Gross</th><th>Net</th>
-        <th>1</th><th>2</th><th>3</th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr>
-        <td>25</td><td>Sample Golfer</td><td>A</td><td>White</td>
-        <td>128</td><td>71.2</td><td>82</td><td>70</td>
-        <td>4</td><td>5</td><td>4</td>
-      </tr>
-      <tr>
-        <td>40</td><td>Demo Player</td><td>A</td><td>White</td>
-        <td>128</td><td>71.2</td><td>78</td><td>66</td>
-        <td>3</td><td>4</td><td>4</td>
-      </tr>
-    </tbody>
-  </table>
+<!-- Synthetic fixture mirroring /app/past-tournaments/ID. Names, course, address and scores are fictional. -->
+<div class="member_inner_page">
+  <!-- Tournament details section -->
+  <section class="members-group">
+    <div class="box__header"><span class="box__icon"><i class="fas fa-chart-line"></i></span><h2 class="box__title">Tournament View</h2></div>
+    <div class="box__body tournament_view">
+      <ul>
+        <li><label>Tournament Name:</label> ZZ - Sample Ridge GC (Red/White) - Sampleville</li>
+        <li><label>Round Date:</label> Mar. 05, 2026</li>
+        <li><label>Course Name:</label> Red/White - 1</li>
+        <li><label>Course Address:</label> 123 Fixture Lane, Sampleville, ZZ 00000</li>
+      </ul>
+    </div>
+  </section>
+  <!-- Tournament results section -->
+  <section class="members-group">
+    <div class="box__header"><span class="box__icon"><i class="fas fa-chart-line"></i></span><h2 class="box__title">Tournament Details</h2></div>
+    <div class="box__body">
+      <ul class="nav nav-tabs" id="myTab">
+        <li class="nav-item"><a class="nav-link active" id="tab-1" data-toggle="tab" href="#round-1"><b>Round 1</b></a></li>
+        <li class="nav-item"><a class="nav-link" id="tab-2" data-toggle="tab" href="#round-2"><b>Round 2</b></a></li>
+      </ul>
+      <div class="tab-content">
+<div class="tab-pane fade show active" id="round-1" role="tabpanel" aria-labelledby="Round 1-tab">
+              <h3 class="essentials__title" style="margin: 10px 0 0;">Round 1</h3>
+			<!-- table code start-->
+			<div class="table-responsive">
+					<table  id="example_1" class="dataTable no-footer" role="grid" style="width: 100%;">
+						<thead><tr role="row"><th>Points</th><th>First Name</th><th>Last Name</th><th>Flight</th><th>Played</th><th>Slope</th><th>Rating</th><th>Gross Score</th><th>Net Score</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>8</th><th>9</th><th>10</th><th>11</th><th>12</th><th>13</th><th>14</th><th>15</th><th>16</th><th>17</th><th>18</th><th>Stats</th></tr></thead>
+						<tbody>
+							<tr>
+								<td>25</td>
+								<td>Sample</td>
+								<td>Golfer</td>
+								<td>Senior C Flight</td>
+								<td>White - Men</td>
+								<td>128</td>
+								<td>71.2</td>
+								<td>76</td>
+								<td>70</td>
+								<td>4</td>
+								<td>5</td>
+								<td>4</td>
+								<td>3</td>
+								<td>5</td>
+								<td>4</td>
+								<td>4</td>
+								<td>3</td>
+								<td>5</td>
+								<td>4</td>
+								<td>5</td>
+								<td>4</td>
+								<td>3</td>
+								<td>4</td>
+								<td>5</td>
+								<td>4</td>
+								<td>3</td>
+								<td>5</td>
+								<td><a href="https://vgagolf.org/app/view-user/10001">View</a></td>
+							</tr>
+							<tr>
+								<td>18</td>
+								<td>Demo</td>
+								<td>Player</td>
+								<td>Senior C Flight</td>
+								<td>Gold - Men</td>
+								<td>121</td>
+								<td>69.0</td>
+								<td>82</td>
+								<td>71</td>
+								<td>5</td>
+								<td>5</td>
+								<td>4</td>
+								<td>4</td>
+								<td>6</td>
+								<td>4</td>
+								<td>5</td>
+								<td>3</td>
+								<td>5</td>
+								<td>4</td>
+								<td>5</td>
+								<td>5</td>
+								<td>3</td>
+								<td>4</td>
+								<td>6</td>
+								<td>4</td>
+								<td>4</td>
+								<td>5</td>
+								<td><a href="https://vgagolf.org/app/view-user/10002">View</a></td>
+							</tr>
+						</tbody>
+					</table>
+			</div>
+</div>
+<div class="tab-pane fade" id="round-2" role="tabpanel" aria-labelledby="Round 2-tab">
+              <h3 class="essentials__title" style="margin: 10px 0 0;">Round 2</h3>
+			<!-- table code start-->
+			<div class="table-responsive">
+					<table  id="example_2" class="dataTable no-footer" role="grid" style="width: 100%;">
+						<thead><tr role="row"><th>Points</th><th>First Name</th><th>Last Name</th><th>Flight</th><th>Played</th><th>Slope</th><th>Rating</th><th>Gross Score</th><th>Net Score</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>8</th><th>9</th><th>10</th><th>11</th><th>12</th><th>13</th><th>14</th><th>15</th><th>16</th><th>17</th><th>18</th><th>Stats</th></tr></thead>
+						<tbody>
+							<tr>
+								<td>30</td>
+								<td>Sample</td>
+								<td>Golfer</td>
+								<td>Senior C Flight</td>
+								<td>White - Men</td>
+								<td>128</td>
+								<td>71.2</td>
+								<td>75</td>
+								<td>69</td>
+								<td>4</td>
+								<td>5</td>
+								<td>4</td>
+								<td>3</td>
+								<td>5</td>
+								<td>4</td>
+								<td>4</td>
+								<td>3</td>
+								<td>5</td>
+								<td>4</td>
+								<td>5</td>
+								<td>4</td>
+								<td>3</td>
+								<td>4</td>
+								<td>5</td>
+								<td>4</td>
+								<td>3</td>
+								<td>5</td>
+								<td><a href="https://vgagolf.org/app/view-user/10001">View</a></td>
+							</tr>
+						</tbody>
+					</table>
+			</div>
+</div>
+      </div>
+    </div>
+  </section>
+</div>
 </body>
 </html>

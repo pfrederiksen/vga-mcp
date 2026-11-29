@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/PuerkitoBio/goquery"
 )
@@ -186,13 +187,17 @@ func MarkDuplicates(events []*Event) []*Event {
 	return out
 }
 
-// FilterEvents applies optional state/city/course/date filters.
+// FilterEvents applies optional state/city/course/date filters and returns
+// events sorted by date (undated events last), then state and title.
 func FilterEvents(events []*Event, state, city, course, dateFrom, dateTo string) []*Event {
 	state = strings.ToUpper(strings.TrimSpace(state))
 	city = strings.ToLower(strings.TrimSpace(city))
 	course = strings.ToLower(strings.TrimSpace(course))
 	out := make([]*Event, 0, len(events))
 	for _, evt := range events {
+		if evt.Date == "" {
+			evt.Date = ISODate(evt.DateText)
+		}
 		if state != "" && state != "ALL" && evt.State != state {
 			continue
 		}
@@ -202,21 +207,63 @@ func FilterEvents(events []*Event, state, city, course, dateFrom, dateTo string)
 		if course != "" && !strings.Contains(strings.ToLower(evt.Title), course) {
 			continue
 		}
-		if dateFrom != "" && evt.DateText != "" &&
-			strings.Compare(normalizeLooseDate(evt.DateText), normalizeLooseDate(dateFrom)) < 0 {
+		if dateFrom != "" && evt.Date != "" && evt.Date < dateFrom {
 			continue
 		}
-		if dateTo != "" && evt.DateText != "" &&
-			strings.Compare(normalizeLooseDate(evt.DateText), normalizeLooseDate(dateTo)) > 0 {
+		if dateTo != "" && evt.Date != "" && evt.Date > dateTo {
 			continue
 		}
 		out = append(out, evt)
 	}
+	SortEventsByDate(out)
 	return out
 }
 
-func normalizeLooseDate(s string) string {
-	return strings.ToLower(strings.TrimSpace(s))
+// SortEventsByDate sorts events by ISO date (undated last), then state, title.
+func SortEventsByDate(events []*Event) {
+	sort.SliceStable(events, func(i, j int) bool {
+		a, b := events[i], events[j]
+		da, db := a.Date, b.Date
+		if da == "" {
+			da = ISODate(a.DateText)
+		}
+		if db == "" {
+			db = ISODate(b.DateText)
+		}
+		if da != db {
+			if da == "" {
+				return false
+			}
+			if db == "" {
+				return true
+			}
+			return da < db
+		}
+		if a.State != b.State {
+			return a.State < b.State
+		}
+		return a.Title < b.Title
+	})
+}
+
+var isoDateLayouts = []string{
+	"Jan 2 2006", "Jan 02 2006", "Jan 2, 2006", "Jan 02, 2006", "January 2 2006", "January 2, 2006",
+	"2006-01-02", "1/2/2006", "01/02/2006", "1/2/06", "1.2.06", "1.2.2006",
+}
+
+// ISODate converts the date formats seen on vgagolf.org to YYYY-MM-DD.
+// Dates without a year return "".
+func ISODate(s string) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if s == "" {
+		return ""
+	}
+	for _, layout := range isoDateLayouts {
+		if t, err := time.Parse(layout, s); err == nil {
+			return t.Format("2006-01-02")
+		}
+	}
+	return ""
 }
 
 // SearchEvents ranks events by simple substring relevance.

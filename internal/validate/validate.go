@@ -20,7 +20,7 @@ const (
 var (
 	stateCodeRe      = regexp.MustCompile(`(?i)^[A-Z]{2}$`)
 	dateRe           = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
-	numericIDRe      = regexp.MustCompile(`^\d{1,12}$`)
+	numericIDRe      = regexp.MustCompile(`^\d{1,25}$`)
 	hexKeyRe         = regexp.MustCompile(`(?i)^[a-f0-9]{8,64}$`)
 	leaderboardKinds = map[string]struct{}{
 		"rankings": {},

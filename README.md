@@ -13,8 +13,8 @@ Unofficial, self-hostable **MCP** server for reading public VGA Golf schedules a
 ## Features
 
 - Public tools for state/national events, leaders, chapters, and nationals results
-- Optional member mode (your credentials only): profile, stats, rankings, charts, history, leaderboards
-- Read-only: no register / pay / withdraw / edit / Golf Genius
+- Optional member mode (your credentials only): profile, stats, rankings, charts, history, leaderboards, upcoming events with direct event-site links, and past results
+- Read-only: no register / pay / withdraw / edit
 - Polite HTTP client: cache TTLs, single-flight, spacing, Retry-After / backoff
 - Transports: **stdio** (default) and **Streamable HTTP** (`--http`, `/mcp`, loopback by default)
 
@@ -22,7 +22,7 @@ Unofficial, self-hostable **MCP** server for reading public VGA Golf schedules a
 
 | Tool | Description |
 | --- | --- |
-| `list_state_events` | State events (`XX` or `all`) with optional filters |
+| `list_state_events` | State events (`XX` or `all`), sorted by date, with optional filters |
 | `list_national_events` | National championships |
 | `search_events` | Search cached public events |
 | `get_event` | One event by id or stable key |
@@ -45,9 +45,11 @@ Registered only when `VGA_EMAIL` / `VGA_PASSWORD` (or a secrets file) are config
 | `my_handicap_history` | Chart series |
 | `my_recent_scores` | Last five gross scores |
 | `my_tournament_history` | Paged HTML table |
-| `my_upcoming_events` | Upcoming events |
+| `my_upcoming_events` | Events you are registered for (dashboard) |
+| `find_events` | Upcoming events by state/date, sorted, with each event's public Golf Genius page (`event_url`) |
+| `find_results` | Past events by state/date, newest first, with `result_id` and the portal results link |
 | `tournament_results` | Past tournament scorecards (addresses omitted) |
-| `leaderboards` | `rankings` \| `afc` \| `liberty` |
+| `leaderboards` | `rankings` \| `afc` \| `liberty`, optional `year` |
 | `lookup_member` | Opt-in only (`--enable-lookup-member`) |
 
 ## Install

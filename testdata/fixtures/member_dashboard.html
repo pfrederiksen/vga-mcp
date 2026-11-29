@@ -1,94 +1,186 @@
 <!DOCTYPE html>
 <html>
-<head><title>Dashboard - VGA</title></head>
-<body class="dashboard">
-  <div class="container">
-    <h1 class="page-title">Sample Golfer</h1>
-    <div class="profile-card">
-      <div class="stat-label">Handicap</div><div class="stat-value">12.4</div>
-      <div class="stat-label">Flight</div><div class="stat-value">A</div>
-      <div class="stat-label">Region</div><div class="stat-value">West</div>
-      <div class="stat-label">State</div><div class="stat-value">NV</div>
+<head><title>Dashboard</title>
+<style>.upcoming-events ul li a { color: #858796; }</style>
+</head>
+<body>
+<!-- Synthetic fixture mirroring the logged-in VGA dashboard structure. All values are fictional. -->
+<div id="wrapper"><div id="content-wrapper"><div id="content">
+<nav class="navbar"><a href="https://vgagolf.org/app/dashboard">Dashboard</a>
+<a href="https://vgagolf.org/app/find-events">Find Events</a>
+<a href="https://vgagolf.org/app/member-leaderboards-2025">2025</a>
+<form id="logout-form" action="https://vgagolf.org/app/logout" method="POST"><input type="hidden" name="_token" value="synthetic-csrf"></form>
+</nav>
+<div class="container"><div class="row">
+<div class="col-md-6 about-ply mobile">
+  <h2 class="block-heading">Player Information</h2>
+  <div class="blue-box mx-3"><div class="row">
+    <div class="col-xl-4 col-md-4"><div class="profile-logo"><img src="https://vgagolf.org/app/public/images/logo.png"></div></div>
+    <div class="col-xl-8 col-md-8"><div class="profile-info-detail">
+      <h1>Alex Example</h1>
+      <ul>
+        <li><span>Member ID</span> 10001</li>
+        <li><span>Date Joined</span> 01/02/2020</li>
+        <li><span>Gender</span> Male</li>
+        <li><span>Tour</span> Sample Tour</li>
+        <li><span>Region</span> West Region</li>
+        <li><span>Handicap</span> 12.3</li>
+        <li><span>Flight</span> Sample B</li>
+        <li><span>Cap Base</span> 11.8</li>
+      </ul>
+    </div></div>
+  </div></div>
+</div>
+<div class="col-md-6 about-ply awardSec">
+  <h2 class="block-heading Awards">Awards</h2>
+  <div class="blue-box mx-3 badge-col"><div class="figureData"><p>No Awards</p></div></div>
+</div>
+<div class="col-xl-6 col-md-6">
+  <h2 class="block-heading">Stats</h2>
+  <div class="stat-block blue-box mx-3"><ul>
+    <li>Best Round <span>81</span></li>
+    <li>Average Score <span>88</span></li>
+    <li>Season Events <span>4</span></li>
+    <li>Total Events <span>21</span></li>
+  </ul></div>
+</div>
+<div class="col-xl-6 col-md-6">
+  <h2 class="block-heading">Rankings</h2>
+  <div class="points-block blue-box mx-3">
+    <div class="ranking-row">
+      <div class="ranking-left-layout"><h5>2027 Ranking</h5><ul>
+        <li>AFC: <span>120</span></li>
+        <li>State: <span>15</span></li>
+        <li>Region: <span>310</span></li>
+        <li>National: <span>2100</span></li>
+      </ul></div>
+      <div class="ranking-right-layout"><h5>2027 Points</h5><dd>Points: <span>42</span></dd></div>
     </div>
-    <div class="stats-card">
-      <div class="stat-label">Best Round</div><div class="stat-value">74</div>
-      <div class="stat-label">Average Score</div><div class="stat-value">82.1</div>
-      <div class="stat-label">Season Events</div><div class="stat-value">6</div>
-      <div class="stat-label">Total Events</div><div class="stat-value">42</div>
-      <div class="stat-label">Awards</div><div class="stat-value">1</div>
+    <hr>
+    <div class="ranking-row">
+      <div class="ranking-left-layout"><h5>2026 Ranking</h5><ul>
+        <li>AFC: <span>140</span></li>
+        <li>State: <span>18</span></li>
+        <li>Region: <span>400</span></li>
+        <li>National: <span>2500</span></li>
+      </ul></div>
+      <div class="ranking-right-layout"><h5>2026 Points</h5><dd>Points: <span>130</span></dd></div>
     </div>
-
-    <h4>Rankings</h4>
-    <div class="ranking">
-      <div class="ranking-kind">State</div>
-      <div class="rank">12</div>
-      <div class="points">340</div>
-    </div>
-    <div class="ranking">
-      <div class="ranking-kind">AFC</div>
-      <div class="rank">48</div>
-      <div class="points">210</div>
-    </div>
-    <div class="ranking">
-      <div class="ranking-kind">National</div>
-      <div class="rank">120</div>
-      <div class="points">180</div>
-    </div>
-
-    <h4>Upcoming Events</h4>
-    <table id="upcoming-events" class="table">
-      <thead><tr><th>Event</th><th>Date</th><th>Venue</th></tr></thead>
-      <tbody>
-        <tr><td>Demo Open</td><td>Mar 1 2026</td><td>Sample Links</td></tr>
-        <tr><td>Example Classic</td><td>Apr 12 2026</td><td>Example GC</td></tr>
-      </tbody>
-    </table>
-
-    <h4>Tournament History</h4>
-    <table id="tournament-history" class="table dataTable">
-      <thead>
-        <tr>
-          <th>Tournament</th><th>Course</th><th>Date</th><th>Flight</th>
-          <th>Tee</th><th>Slope</th><th>Rating</th><th>Diff</th>
-          <th>Gross</th><th>Net</th><th>Pos</th><th>Points</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td>Spring Demo</td><td>Sample Links</td><td>2025-03-01</td><td>A</td>
-          <td>White</td><td>128</td><td>71.2</td><td>10.2</td>
-          <td>82</td><td>70</td><td>5</td><td>25</td>
-        </tr>
-        <tr>
-          <td>Autumn Example</td><td>Example GC</td><td>2025-09-15</td><td>A</td>
-          <td>Blue</td><td>130</td><td>72.0</td><td>9.1</td>
-          <td>80</td><td>68</td><td>3</td><td>40</td>
-        </tr>
-        <tr>
-          <td>Winter Classic</td><td>Demo Hills</td><td>2025-12-01</td><td>B</td>
-          <td>White</td><td>120</td><td>69.5</td><td>12.0</td>
-          <td>86</td><td>74</td><td>8</td><td>10</td>
-        </tr>
-      </tbody>
-    </table>
   </div>
+</div>
+<div class="col-xl-6 col-md-6">
+  <h2 class="block-heading">Handicap</h2>
+  <div id='chart' class="stat-block blue-box mx-3">
+    <!--<img src="https://vgagolf.org/app/public/images/line-graph.png" alt="line"> -->
+  </div>
+</div>
+<div class="col-xl-6 col-md-6">
+  <h2 class="block-heading"> Recent Scores </h2>
+  <div id="chart123" class="recent-score-block blue-box mx-3"></div>
+</div>
+<div class="col-md-12">
+  <h2 class="block-heading">Upcoming Events</h2>
+  <div class="upcoming-events blue-box mx-3"><ul>
+    <li><a href="https://vgagolf.org/app/find-events">ZZ - Sample Ridge GC 3/5 - Sampleville</a> <span>03-05-2027</span></li>
+    <li><a href="https://vgagolf.org/app/find-events">ZZ - Example Canyon 3/6 - Sampleville</a> <span>03-06-2027</span></li>
+  </ul></div>
+</div>
+<div class="col-md-12 tour-block">
+  <h2 class="block-heading">Tournament History</h2>
+  <h5>12 Month History</h5>
+  <table id="empTable22">
+    <thead>
+      <tr>
+        <th> Tournaments </th>
+        <th> Course </th>
+        <th style="text-align: center;"> Date </th>
+        <th> Flight </th>
+        <th> Tee Played </th>
+        <th> Slope </th>
+        <th> Rating </th>
+        <th>Diff</th>
+        <th> Gross Score </th>
+        <th> Net Score </th>
+        <th> Pos </th>
+        <th> Points </th>
+      </tr>
+    </thead>
+    <tr data="-1.0">
+      <!--<td>1</td>-->
+      <td>ZZ - Sample Ridge GC 10.12.26 - Sampleville</td>
+      <td>Sample Ridge Golf Club</td>
+      <td>10-12-2026 </</td>
+      <td>Sample B Flight</td>
+      <td>White - Men</td>
+      <td>125</td>
+      <td>70.1</td>
+      <td  >15.2</td>
+      <!--<td  >0</td>-->
+      <td>
+    88
+</td>
+      <td>76</td>
+      <td>3</td>
+      <td>20</td>
+    </tr>
+    <tr data="2.0">
+      <td>2026 ZZ State Championship</td>
+      <td>Example Canyon Golf Course</td>
+      <td>09-20-2026 </</td>
+      <td>Sample B Flight</td>
+      <td>Gold - Men</td>
+      <td>118</td>
+      <td>68.9</td>
+      <td  >18.4</td>
+      <td>
+    90
+</td>
+      <td>78</td>
+      <td>11</td>
+      <td>8</td>
+    </tr>
+  </table>
+</div>
+</div></div>
+<div class="modal fade" id="LowIndexList"><div class="modal-dialog modal-dialog-scrollable"><div class="modal-content"><div class="modal-body">
+  <table class="table table-striped"><thead><tr><th>Date</th><th>Handicap</th></tr></thead>
+  <tbody>
+    <tr><td>01-01-2026</td><td>13.0</td></tr>
+    <tr><td>02-01-2026</td><td>12.6</td></tr>
+  </tbody></table>
+</div></div></div></div>
+</div></div></div>
+<script>
+var text =[{"x":"10-12-2026","y":88,"eventname":"Sample Ridge Golf Club","rating":"70.1","slope":125,"diff":"15.2"},{"x":"09-20-2026","y":90,"eventname":"Example Canyon Golf Course","rating":"68.9","slope":118,"diff":"18.4"},{"x":"08-15-2026","y":86,"eventname":"Fictional Links","rating":"69.5","slope":121,"diff":"14.6"},{"x":"07-11-2026","y":91,"eventname":"Placeholder Pines","rating":"71.0","slope":130,"diff":"17.0"},{"x":"06-06-2026","y":84,"eventname":"Mock Meadows","rating":"68.0","slope":115,"diff":"14.9"}];
+var options = {
+  chart: { height: 300, type: "bar" },
+  series: [
+    {
+      name: "Recent Scores",
+      data:text
+    }
+  ]
+};
+var chart = new ApexCharts(document.querySelector("#chart123"), options);
+chart.render();
 
-  <script>
-    // Synthetic Chart.js-like series for parsers
-    var handicapChart = {
-      labels: ["2025-01", "2025-03", "2025-05", "2025-07", "2025-09"],
-      datasets: [{
-        label: "handicap",
-        data: [14.2, 13.8, 13.1, 12.7, 12.4]
-      }]
-    };
-    var scoreChart = {
-      labels: ["R1", "R2", "R3", "R4", "R5"],
-      datasets: [{
-        label: "gross scores",
-        data: [84, 81, 79, 82, 80]
-      }]
-    };
-  </script>
+var text12 = [{"x":"01-01-2026","y":"13.0"},{"x":"02-01-2026","y":"12.6"},{"x":"03-01-2026","y":"12.9"},{"x":"04-01-2026","y":"12.3"}];
+var options = {
+  series: [{
+    name: "H.I",
+    data: text12
+  }],
+  chart: { height: 300, type: "line" }
+};
+var chart = new ApexCharts(document.querySelector("#chart"), options);
+chart.render();
+</script>
+<script>
+$(document).ready(function () {
+  $('.form-check-input-acknowledgment').on('change', function () {
+    $.ajax({ url: 'update_srack', method: 'POST', data: {status: 1, _token: "synthetic-csrf"} });
+  });
+});
+</script>
 </body>
 </html>

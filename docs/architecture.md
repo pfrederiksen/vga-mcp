@@ -28,4 +28,4 @@ State events use a SHA-1 hash of `state|raw` as `id`, and `state|normalized_titl
 
 ## Out of scope
 
-Golf Genius SSO/microsites, registration/payment/withdrawal, Stripe billing portal, benefits codes, and bulk member directory crawls.
+Golf Genius pages (beyond the single redirect lookup that turns a portal Register link into a public event-site URL), registration/payment/withdrawal, Stripe billing portal, benefits codes, and bulk member directory crawls.

@@ -1,29 +1,69 @@
 <!DOCTYPE html>
 <html>
-<head><title>Leaderboards</title></head>
+<head><title>Member Leaderboards</title></head>
 <body>
-  <h1>Member Rankings</h1>
-  <table>
-    <thead>
-      <tr>
-        <th>Rank</th><th>Name</th><th>Location</th><th>Region</th>
-        <th>Division</th><th>Flight</th><th>Points</th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr>
-        <td>1</td><td>Alex Example</td><td>Las Vegas</td><td>West</td>
-        <td>Veteran</td><td>A</td><td>500</td>
-      </tr>
-      <tr>
-        <td>2</td><td>Jordan Sample</td><td>Reno</td><td>West</td>
-        <td>Veteran</td><td>A</td><td>480</td>
-      </tr>
-      <tr>
-        <td>3</td><td>Casey Demo</td><td>Phoenix</td><td>West</td>
-        <td>Veteran</td><td>B</td><td>450</td>
-      </tr>
-    </tbody>
+<!-- Synthetic fixture mirroring /app/member-leaderboards. Names and numbers are fictional. -->
+<div class="container"><div class="dashboard-heading-bar"><div class="row"><div class="col-md-12"><h1>Member Leaderboards</h1></div></div></div></div>
+<div class="container">
+  <table  id='empTable' border="0" width="100%" cellpadding="0" cellspacing="0">
+      <thead style="height: 35px;">
+        <tr>
+          <td>First Name</td>
+          <td>Last Name</td>
+          <td>State</td>
+          <td>Region</td>
+          <td>Branch</td>
+          <td>Flight</td>
+          <td>Referrals</td>
+          <td>Points</td>
+          <td>State</td>
+          <td>Regional</td>
+          <td>National</td>
+          <td>Stats</td>
+        </tr>
+      </thead>
+      <tbody>
+								<td>Alex</td>
+								<td>Example</td>
+								<td>Nevada</td>
+								<td>West Region</td>
+								<td>Army</td>
+								<td>Senior C</td>
+								<td></td>
+								<td>500</td>
+								<td>1</td>
+								<td>2</td>
+							   <td>3</td>
+							  <td><a href="https://vgagolf.org/app/view-user/10001">View</a></td>
+							</tr>
+								<td>Jordan</td>
+								<td>Sample</td>
+								<td>Utah</td>
+								<td>West Region</td>
+								<td>Navy</td>
+								<td>Veteran D</td>
+								<td></td>
+								<td>480</td>
+								<td>1</td>
+								<td>3</td>
+							   <td>5</td>
+							  <td><a href="https://vgagolf.org/app/view-user/10002">View</a></td>
+							</tr>
+								<td>Casey</td>
+								<td>Demo</td>
+								<td>Arizona</td>
+								<td>West Region</td>
+								<td>Air Force</td>
+								<td>Senior B</td>
+								<td></td>
+								<td>450</td>
+								<td>2</td>
+								<td>4</td>
+							   <td>7</td>
+							  <td><a href="https://vgagolf.org/app/view-user/10003">View</a></td>
+							</tr>
+      </tbody>
   </table>
+</div>
 </body>
 </html>

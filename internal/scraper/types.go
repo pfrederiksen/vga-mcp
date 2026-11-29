@@ -29,6 +29,7 @@ type Event struct {
 	State     string   `json:"state"`
 	Title     string   `json:"title"`
 	DateText  string   `json:"date_text"`
+	Date      string   `json:"date,omitempty"` // YYYY-MM-DD when DateText has a full date
 	City      string   `json:"city,omitempty"`
 	Raw       string   `json:"raw"`
 	SourceURL string   `json:"source_url"`
@@ -113,6 +114,7 @@ func NewEvent(state, title, dateText, city, raw, sourceURL string) *Event {
 		State:     state,
 		Title:     title,
 		DateText:  dateText,
+		Date:      ISODate(dateText),
 		City:      city,
 		Raw:       raw,
 		SourceURL: sourceURL,

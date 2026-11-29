@@ -1,6 +1,7 @@
 package portal
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"regexp"
@@ -11,212 +12,324 @@ import (
 )
 
 var (
-	labelValuePattern = regexp.MustCompile(`(?i)(handicap|flight|region|state|best\s*round|average\s*score|season\s*events|total\s*events|awards)\s*[:\-]?\s*([^\n<]+)`)
-	jsNumberArray     = regexp.MustCompile(`(?is)(handicap|index|scores?|gross)[^;]{0,80}?\[([0-9.,\s\-]+)\]`)
-	jsLabeledSeries   = regexp.MustCompile(`(?is)data\s*:\s*\[([0-9.,\s\-]+)\]`)
-	jsLabelArray      = regexp.MustCompile(`(?is)labels?\s*:\s*\[([^\]]+)\]`)
+	// jsArrayVar matches `var text12 = [{...},{...}];` style chart data.
+	jsArrayVar = regexp.MustCompile(`(?s)var\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(\[\s*\{.*?\}\s*\])\s*;`)
+	// jsSeries matches `name: "H.I", data: text12` inside an ApexCharts series.
+	jsSeries   = regexp.MustCompile(`(?s)name\s*:\s*["']([^"']+)["']\s*,\s*data\s*:\s*([A-Za-z_][A-Za-z0-9_]*)`)
+	yearPrefix = regexp.MustCompile(`^(\d{4})\b`)
+	mdyDash    = regexp.MustCompile(`^(\d{1,2})-(\d{1,2})-(\d{4})$`)
 )
 
-// ParseProfileSummary extracts dashboard profile fields (no member id).
+// ParseProfileSummary extracts the Player Information block. Member ID,
+// join date and gender are intentionally skipped.
 func ParseProfileSummary(r io.Reader) (*ProfileSummary, error) {
 	doc, err := goquery.NewDocumentFromReader(r)
 	if err != nil {
 		return nil, err
 	}
-	text := doc.Text()
 	p := &ProfileSummary{}
-	p.Name = firstText(doc, ".profile-name, .user-name, h1.page-title, .card-title")
-	p.Handicap = findLabeled(doc, text, "handicap")
-	p.Flight = findLabeled(doc, text, "flight")
-	p.Region = findLabeled(doc, text, "region")
-	p.State = findLabeled(doc, text, "state")
+	block := doc.Find(".profile-info-detail").First()
+	if block.Length() == 0 {
+		return p, nil
+	}
+	p.Name = collapse(block.Find("h1").First().Text())
+	block.Find("li").Each(func(_ int, li *goquery.Selection) {
+		label := strings.ToLower(strings.TrimSuffix(collapse(li.Find("span").First().Text()), ":"))
+		value := ownText(li)
+		switch label {
+		case "tour":
+			p.Tour = value
+		case "region":
+			p.Region = value
+		case "handicap":
+			p.Handicap = value
+		case "flight":
+			p.Flight = value
+		case "cap base":
+			p.CapBase = value
+		}
+	})
 	return p, nil
 }
 
-// ParseStats extracts dashboard stats.
+// ParseStats extracts the Stats block and the Awards text.
 func ParseStats(r io.Reader) (*Stats, error) {
 	doc, err := goquery.NewDocumentFromReader(r)
 	if err != nil {
 		return nil, err
 	}
-	text := doc.Text()
-	s := &Stats{
-		BestRound:    findLabeled(doc, text, "best round"),
-		AverageScore: findLabeled(doc, text, "average score"),
-		SeasonEvents: findLabeled(doc, text, "season events"),
-		TotalEvents:  findLabeled(doc, text, "total events"),
-		Awards:       findLabeled(doc, text, "awards"),
+	s := &Stats{}
+	doc.Find(".stat-block li").Each(func(_ int, li *goquery.Selection) {
+		label := strings.ToLower(ownText(li))
+		value := collapse(li.Find("span").First().Text())
+		switch strings.TrimSuffix(label, ":") {
+		case "best round":
+			s.BestRound = value
+		case "average score":
+			s.AverageScore = value
+		case "season events":
+			s.SeasonEvents = value
+		case "total events":
+			s.TotalEvents = value
+		}
+	})
+	awards := doc.Find(".awardSec .badge-col, .badge-col").First()
+	if awards.Length() > 0 {
+		var names []string
+		awards.Find("figure").Each(func(_ int, f *goquery.Selection) {
+			n := collapse(f.Text())
+			if n == "" {
+				n, _ = f.Find("img").Attr("alt")
+				if n == "" {
+					n, _ = f.Find("img").Attr("title")
+				}
+			}
+			if n = strings.TrimSpace(n); n != "" {
+				names = append(names, n)
+			}
+		})
+		if len(names) > 0 {
+			s.Awards = strings.Join(names, ", ")
+		} else {
+			s.Awards = collapse(awards.Text())
+		}
 	}
 	return s, nil
 }
 
-// ParseRankings extracts rankings-by-year style blocks.
+// ParseRankings extracts the Rankings block: one row per season with AFC,
+// State, Region and National ranks plus that season's points.
 func ParseRankings(r io.Reader, year string) ([]Ranking, error) {
 	doc, err := goquery.NewDocumentFromReader(r)
 	if err != nil {
 		return nil, err
 	}
-	var out []Ranking
-	doc.Find("table").Each(func(_ int, table *goquery.Selection) {
-		headers := lowerHeaders(table)
-		if !containsAny(headers, "rank", "points", "afc", "national", "region", "state") {
+	out := []Ranking{}
+	doc.Find(".points-block .ranking-row").Each(func(_ int, row *goquery.Selection) {
+		left := row.Find(".ranking-left-layout").First()
+		y := ""
+		if m := yearPrefix.FindStringSubmatch(collapse(left.Find("h5").First().Text())); m != nil {
+			y = m[1]
+		}
+		if year != "" && y != year {
 			return
 		}
-		table.Find("tbody tr").Each(func(_ int, tr *goquery.Selection) {
-			cells := cellTexts(tr)
-			if len(cells) < 2 {
+		points := ""
+		row.Find(".ranking-right-layout dd, .ranking-right-layout li").EachWithBreak(func(_ int, s *goquery.Selection) bool {
+			if strings.Contains(strings.ToLower(ownText(s)), "point") {
+				points = collapse(s.Find("span").First().Text())
+				return false
+			}
+			return true
+		})
+		left.Find("li").Each(func(_ int, li *goquery.Selection) {
+			kind := strings.TrimSuffix(ownText(li), ":")
+			if kind == "" {
 				return
 			}
-			rk := Ranking{Year: year}
-			// Heuristic: kind from nearby heading or first text column
-			rk.Kind = inferRankingKind(table, cells)
-			rk.Rank = cells[0]
-			if len(cells) > 1 {
-				rk.Points = cells[len(cells)-1]
-			}
-			if year != "" && rk.Year == "" {
-				rk.Year = year
-			}
-			out = append(out, rk)
+			out = append(out, Ranking{
+				Year:   y,
+				Kind:   kind,
+				Rank:   collapse(li.Find("span").First().Text()),
+				Points: points,
+			})
 		})
 	})
-	// Also parse definition-style ranking cards
-	doc.Find(".ranking, .rank-card, [data-ranking]").Each(func(_ int, s *goquery.Selection) {
-		kind := strings.TrimSpace(s.Find(".ranking-kind, .title, h5, h4").First().Text())
-		rank := strings.TrimSpace(s.Find(".rank, .ranking-value").First().Text())
-		points := strings.TrimSpace(s.Find(".points").First().Text())
-		if kind == "" && rank == "" {
-			return
-		}
-		out = append(out, Ranking{Year: year, Kind: kind, Rank: rank, Points: points})
-	})
-	if year != "" {
-		filtered := make([]Ranking, 0, len(out))
-		for _, rk := range out {
-			if rk.Year == "" || rk.Year == year {
-				rk.Year = year
-				filtered = append(filtered, rk)
-			}
-		}
-		out = filtered
-	}
 	return out, nil
 }
 
-// ParseHandicapHistory extracts Chart.js-style handicap series from page JS.
+type chartPoint struct {
+	X         string          `json:"x"`
+	Y         json.RawMessage `json:"y"`
+	EventName string          `json:"eventname"`
+	Rating    json.RawMessage `json:"rating"`
+	Slope     json.RawMessage `json:"slope"`
+	Diff      json.RawMessage `json:"diff"`
+}
+
+// chartSeries maps ApexCharts series names (e.g. "H.I", "Recent Scores")
+// to their parsed data arrays.
+func chartSeries(html string) map[string][]chartPoint {
+	vars := map[string]string{}
+	for _, m := range jsArrayVar.FindAllStringSubmatch(html, -1) {
+		vars[m[1]] = m[2]
+	}
+	out := map[string][]chartPoint{}
+	for _, m := range jsSeries.FindAllStringSubmatch(html, -1) {
+		raw, ok := vars[m[2]]
+		if !ok {
+			continue
+		}
+		var pts []chartPoint
+		if err := json.Unmarshal([]byte(raw), &pts); err != nil {
+			continue
+		}
+		out[strings.ToLower(strings.TrimSpace(m[1]))] = pts
+	}
+	return out
+}
+
+// ParseHandicapHistory extracts the handicap index ("H.I") chart series.
 func ParseHandicapHistory(r io.Reader) ([]HandicapPoint, error) {
 	body, err := io.ReadAll(r)
 	if err != nil {
 		return nil, err
 	}
-	html := string(body)
-	labels := parseJSStringArray(html, "handicap")
-	values := parseJSNumberSeries(html, "handicap")
-	if len(values) == 0 {
-		values = parseJSNumberSeries(html, "index")
-	}
-	out := make([]HandicapPoint, 0, len(values))
-	for i, v := range values {
-		pt := HandicapPoint{Value: v}
-		if i < len(labels) {
-			pt.Date = labels[i]
-		} else {
-			pt.Date = fmt.Sprintf("%d", i+1)
+	series := chartSeries(string(body))
+	pts := series["h.i"]
+	if pts == nil {
+		for k, v := range series {
+			if strings.Contains(k, "handicap") || strings.Contains(k, "index") {
+				pts = v
+				break
+			}
 		}
-		out = append(out, pt)
+	}
+	out := make([]HandicapPoint, 0, len(pts))
+	for _, p := range pts {
+		v, ok := rawNumber(p.Y)
+		if !ok {
+			continue
+		}
+		out = append(out, HandicapPoint{Date: isoFromMDY(p.X), Value: v})
+	}
+	if len(out) == 0 {
+		// Fallback: the "12 Month History" modal table (Date, Handicap).
+		doc, err := goquery.NewDocumentFromReader(strings.NewReader(string(body)))
+		if err == nil {
+			doc.Find("#LowIndexList table tr").Each(func(_ int, tr *goquery.Selection) {
+				c := cellTexts(tr)
+				if len(c) < 2 {
+					return
+				}
+				if v, err := strconv.ParseFloat(c[1], 64); err == nil {
+					out = append(out, HandicapPoint{Date: isoFromMDY(c[0]), Value: v})
+				}
+			})
+		}
 	}
 	return out, nil
 }
 
-// ParseRecentScores extracts last-N gross scores from Chart.js series.
+// ParseRecentScores extracts the "Recent Scores" chart series.
 func ParseRecentScores(r io.Reader) ([]ScorePoint, error) {
 	body, err := io.ReadAll(r)
 	if err != nil {
 		return nil, err
 	}
-	html := string(body)
-	labels := parseJSStringArray(html, "score")
-	if len(labels) == 0 {
-		labels = parseJSStringArray(html, "gross")
-	}
-	values := parseJSNumberSeries(html, "score")
-	if len(values) == 0 {
-		values = parseJSNumberSeries(html, "gross")
-	}
-	out := make([]ScorePoint, 0, len(values))
-	for i, v := range values {
-		pt := ScorePoint{Gross: v}
-		if i < len(labels) {
-			pt.Label = labels[i]
+	series := chartSeries(string(body))
+	pts := series["recent scores"]
+	out := make([]ScorePoint, 0, len(pts))
+	for _, p := range pts {
+		v, ok := rawNumber(p.Y)
+		if !ok {
+			continue
 		}
-		out = append(out, pt)
-	}
-	if len(out) > 5 {
-		out = out[len(out)-5:]
-	}
-	return out, nil
-}
-
-// ParseUpcomingEvents extracts upcoming events from the dashboard.
-func ParseUpcomingEvents(r io.Reader) ([]UpcomingEvent, error) {
-	doc, err := goquery.NewDocumentFromReader(r)
-	if err != nil {
-		return nil, err
-	}
-	var out []UpcomingEvent
-	doc.Find("#upcoming-events tr, .upcoming-events tr, table.upcoming tbody tr").Each(func(_ int, tr *goquery.Selection) {
-		cells := cellTexts(tr)
-		if len(cells) == 0 {
-			return
-		}
-		ev := UpcomingEvent{Name: cells[0]}
-		if len(cells) > 1 {
-			ev.Date = cells[1]
-		}
-		if len(cells) > 2 {
-			ev.Venue = cells[2]
-		}
-		out = append(out, ev)
-	})
-	if len(out) == 0 {
-		doc.Find(".upcoming-event, .event-card").Each(func(_ int, s *goquery.Selection) {
-			name := strings.TrimSpace(s.Find(".event-name, h4, h5, strong").First().Text())
-			date := strings.TrimSpace(s.Find(".event-date, .date").First().Text())
-			venue := strings.TrimSpace(s.Find(".event-venue, .venue").First().Text())
-			if name == "" {
-				return
-			}
-			out = append(out, UpcomingEvent{Name: name, Date: date, Venue: venue})
+		out = append(out, ScorePoint{
+			Date:   isoFromMDY(p.X),
+			Course: strings.TrimSpace(p.EventName),
+			Gross:  v,
+			Rating: rawString(p.Rating),
+			Slope:  rawString(p.Slope),
+			Diff:   rawString(p.Diff),
 		})
 	}
 	return out, nil
 }
 
-func findLabeled(doc *goquery.Document, text, label string) string {
-	// Try dt/dd or label/value pairs
-	lower := strings.ToLower(label)
-	var found string
-	doc.Find("dt, th, .stat-label, label, .label").EachWithBreak(func(_ int, s *goquery.Selection) bool {
-		if strings.Contains(strings.ToLower(s.Text()), lower) {
-			n := s.Next()
-			found = strings.TrimSpace(n.Text())
-			if found == "" {
-				found = strings.TrimSpace(s.Parent().Find(".stat-value, .value, td").First().Text())
-			}
-			return found == ""
-		}
-		return true
-	})
-	if found != "" {
-		return collapse(found)
+// ParseUpcomingEvents extracts the Upcoming Events block.
+func ParseUpcomingEvents(r io.Reader) ([]UpcomingEvent, error) {
+	doc, err := goquery.NewDocumentFromReader(r)
+	if err != nil {
+		return nil, err
 	}
-	for _, m := range labelValuePattern.FindAllStringSubmatch(text, -1) {
-		if strings.EqualFold(strings.TrimSpace(m[1]), label) ||
-			strings.Contains(strings.ToLower(m[1]), lower) {
-			return collapse(m[2])
+	out := []UpcomingEvent{}
+	doc.Find(".upcoming-events li").Each(func(_ int, li *goquery.Selection) {
+		text := collapse(li.Text())
+		if text == "" || strings.Contains(strings.ToLower(text), "no results meet") {
+			return
 		}
+		ev := UpcomingEvent{}
+		a := li.Find("a").First()
+		if a.Length() > 0 {
+			ev.Name = collapse(a.Text())
+			if href, ok := a.Attr("href"); ok && isPortalURL(href) {
+				ev.URL = href
+			}
+		}
+		if ev.Name == "" {
+			ev.Name = text
+		}
+		li.Find("span, small, .date").EachWithBreak(func(_ int, s *goquery.Selection) bool {
+			t := collapse(s.Text())
+			if t != "" && t != ev.Name {
+				ev.Date = isoFromMDY(t)
+				return false
+			}
+			return true
+		})
+		if t := parseTitle(ev.Name); t.city != "" {
+			ev.Venue = t.city
+		}
+		out = append(out, ev)
+	})
+	return out, nil
+}
+
+// isPortalURL reports whether href points at the VGA member portal (never
+// a third-party single-sign-on link).
+func isPortalURL(href string) bool {
+	return strings.HasPrefix(href, "https://vgagolf.org/app/") || strings.HasPrefix(href, "/app/")
+}
+
+// ownText returns an element's direct text nodes, excluding child elements.
+func ownText(s *goquery.Selection) string {
+	var b strings.Builder
+	s.Contents().Each(func(_ int, c *goquery.Selection) {
+		if goquery.NodeName(c) == "#text" {
+			b.WriteString(c.Text())
+			b.WriteString(" ")
+		}
+	})
+	return collapse(b.String())
+}
+
+func rawNumber(m json.RawMessage) (float64, bool) {
+	s := rawString(m)
+	if s == "" {
+		return 0, false
+	}
+	v, err := strconv.ParseFloat(s, 64)
+	if err != nil {
+		return 0, false
+	}
+	return v, true
+}
+
+func rawString(m json.RawMessage) string {
+	if len(m) == 0 {
+		return ""
+	}
+	var s string
+	if err := json.Unmarshal(m, &s); err == nil {
+		return strings.TrimSpace(s)
+	}
+	var f json.Number
+	if err := json.Unmarshal(m, &f); err == nil {
+		return f.String()
 	}
 	return ""
+}
+
+// isoFromMDY converts MM-DD-YYYY to YYYY-MM-DD; other input is returned trimmed.
+func isoFromMDY(s string) string {
+	s = strings.TrimSpace(s)
+	if m := mdyDash.FindStringSubmatch(s); m != nil {
+		mo, _ := strconv.Atoi(m[1])
+		d, _ := strconv.Atoi(m[2])
+		return fmt.Sprintf("%s-%02d-%02d", m[3], mo, d)
+	}
+	return s
 }
 
 func firstText(doc *goquery.Document, sel string) string {
@@ -227,9 +340,15 @@ func collapse(s string) string {
 	return strings.Join(strings.Fields(s), " ")
 }
 
+// lowerHeaders returns lowercased header labels from a table's first header
+// row. Some portal tables use <td> in <thead>, so both are accepted.
 func lowerHeaders(table *goquery.Selection) []string {
 	var h []string
-	table.Find("thead th, tr").First().Find("th").Each(func(_ int, s *goquery.Selection) {
+	row := table.Find("thead tr").First()
+	if row.Length() == 0 {
+		row = table.Find("tr").First()
+	}
+	row.Find("th, td").Each(func(_ int, s *goquery.Selection) {
 		h = append(h, strings.ToLower(collapse(s.Text())))
 	})
 	return h
@@ -245,7 +364,7 @@ func containsAny(ss []string, needles ...string) bool {
 	return false
 }
 
-const maxParsedRows = 2000
+const maxParsedRows = 5000
 
 func cellTexts(tr *goquery.Selection) []string {
 	var cells []string
@@ -255,83 +374,9 @@ func cellTexts(tr *goquery.Selection) []string {
 	return cells
 }
 
-func inferRankingKind(table *goquery.Selection, cells []string) string {
-	heading := collapse(table.PrevAllFiltered("h1, h2, h3, h4, h5").First().Text())
-	if heading != "" {
-		return heading
-	}
-	if len(cells) > 1 {
-		return cells[1]
-	}
-	return "ranking"
-}
-
-func parseJSNumberSeries(html, hint string) []float64 {
-	lower := strings.ToLower(html)
-	idx := strings.Index(lower, strings.ToLower(hint))
-	search := html
-	if idx >= 0 {
-		end := idx + 800
-		if end > len(html) {
-			end = len(html)
-		}
-		search = html[idx:end]
-	}
-	m := jsLabeledSeries.FindStringSubmatch(search)
-	if m == nil {
-		m = jsNumberArray.FindStringSubmatch(html)
-		if m == nil {
-			return nil
-		}
-		return splitFloats(m[len(m)-1])
-	}
-	return splitFloats(m[1])
-}
-
-func parseJSStringArray(html, hint string) []string {
-	lower := strings.ToLower(html)
-	idx := strings.Index(lower, strings.ToLower(hint))
-	search := html
-	if idx >= 0 {
-		end := idx + 800
-		if end > len(html) {
-			end = len(html)
-		}
-		search = html[idx:end]
-	}
-	m := jsLabelArray.FindStringSubmatch(search)
-	if m == nil {
-		m = jsLabelArray.FindStringSubmatch(html)
-		if m == nil {
-			return nil
-		}
-	}
-	raw := m[1]
-	parts := strings.Split(raw, ",")
-	out := make([]string, 0, len(parts))
-	for _, p := range parts {
-		p = strings.TrimSpace(p)
-		p = strings.Trim(p, `"'`)
-		if p != "" {
-			out = append(out, p)
-		}
-	}
-	return out
-}
-
-func splitFloats(s string) []float64 {
-	parts := strings.Split(s, ",")
-	out := make([]float64, 0, len(parts))
-	for _, p := range parts {
-		p = strings.TrimSpace(p)
-		if p == "" {
-			continue
-		}
-		v, err := strconv.ParseFloat(p, 64)
-		if err != nil {
-			continue
-		}
-		out = append(out, v)
-	}
-	return out
+// bodyRows returns data rows of a table (rows outside <thead>).
+func bodyRows(table *goquery.Selection) *goquery.Selection {
+	return table.Find("tr").FilterFunction(func(_ int, tr *goquery.Selection) bool {
+		return tr.ParentsFiltered("thead").Length() == 0 && tr.Find("th").Length() == 0
+	})
 }

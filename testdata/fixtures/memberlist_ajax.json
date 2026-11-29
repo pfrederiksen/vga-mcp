@@ -1,9 +1,9 @@
 {
   "draw": 1,
-  "recordsTotal": 3,
-  "recordsFiltered": 2,
-  "data": [
-    ["Sample Golfer", "12.4", "A"],
-    ["Demo Player", "15.1", "B"]
+  "iTotalRecords": 3,
+  "iTotalDisplayRecords": 2,
+  "aaData": [
+    {"id": "<span style=\"display:none\"></span>10001", "first_name": "Sample", "last_name": "Golfer", "handicap": "12.4", "flight": "Senior A", "edit": "<a href=\"/app/view-user/10001\">View</a>"},
+    {"id": "<span style=\"display:none\"></span>10002", "first_name": "Demo", "last_name": "Player", "handicap": "15.1", "flight": "Veteran B", "edit": "<a href=\"/app/view-user/10002\">View</a>"}
   ]
 }

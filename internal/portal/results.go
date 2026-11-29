@@ -7,87 +7,126 @@ import (
 	"github.com/PuerkitoBio/goquery"
 )
 
+// PastTournamentURL is the member-portal page for a past tournament.
+func PastTournamentURL(id string) string {
+	return "https://vgagolf.org/app/past-tournaments/" + id
+}
+
 // ParseTournamentResults parses /app/past-tournaments/{id} HTML.
-// Street addresses are omitted from the default output.
+// The course street address is never returned, and player profile links
+// (member ids) are dropped.
 func ParseTournamentResults(r io.Reader, id string, roundFilter string) (*TournamentResult, error) {
 	doc, err := goquery.NewDocumentFromReader(r)
 	if err != nil {
 		return nil, err
 	}
-	res := &TournamentResult{
-		ID:     id,
-		Name:   firstText(doc, "h1, .tournament-name, .page-title"),
-		Date:   findLabeled(doc, doc.Text(), "date"),
-		Course: findLabeled(doc, doc.Text(), "course"),
-	}
-	// Strip anything that looks like a street address from course field
-	res.Course = stripAddress(res.Course)
-
-	doc.Find(".round, [data-round], table").Each(func(_ int, s *goquery.Selection) {
-		roundName := collapse(s.Find("h2, h3, h4, caption").First().Text())
-		if s.Is("table") {
-			roundName = collapse(s.PrevAllFiltered("h2, h3, h4").First().Text())
+	res := &TournamentResult{ID: id, PortalURL: PastTournamentURL(id)}
+	doc.Find(".tournament_view li").Each(func(_ int, li *goquery.Selection) {
+		label := strings.ToLower(strings.TrimSuffix(collapse(li.Find("label").First().Text()), ":"))
+		value := ownText(li)
+		switch label {
+		case "tournament name":
+			res.Name = value
+		case "round date":
+			res.Date = value
+		case "course name":
+			res.Course = value
 		}
-		if roundFilter != "" && roundName != "" &&
-			!strings.EqualFold(roundName, roundFilter) &&
-			!strings.Contains(strings.ToLower(roundName), strings.ToLower(roundFilter)) {
+	})
+	if res.Name == "" {
+		res.Name = firstText(doc, "h1")
+	}
+
+	rf := strings.ToLower(strings.TrimSpace(roundFilter))
+	panes := doc.Find(".tab-pane")
+	if panes.Length() == 0 {
+		panes = doc.Find("body")
+	}
+	panes.Each(func(i int, pane *goquery.Selection) {
+		roundName := collapse(pane.Find("h3, h4").First().Text())
+		if roundName == "" {
+			roundName = "Round " + itoa(i+1)
+		}
+		if rf != "" && !strings.EqualFold(roundName, rf) && !strings.HasSuffix(strings.ToLower(roundName), " "+rf) {
 			return
 		}
-		var players []PlayerScore
-		table := s
-		if !s.Is("table") {
-			table = s.Find("table").First()
-		}
-		table.Find("tbody tr").Each(func(_ int, tr *goquery.Selection) {
-			if len(players) >= maxParsedRows {
+		pane.Find("table").Each(func(_ int, table *goquery.Selection) {
+			headers := lowerHeaders(table)
+			if !containsAny(headers, "gross", "net") {
 				return
 			}
-			cells := cellTexts(tr)
-			if len(cells) < 2 {
-				return
-			}
-			ps := PlayerScore{}
-			// Common layout: points, name, flight, tee, slope, rating, gross, net, h1..h18
-			if len(cells) >= 8 {
-				ps.Points = cells[0]
-				ps.Name = cells[1]
-				ps.Flight = cells[2]
-				ps.Tee = cells[3]
-				ps.Slope = cells[4]
-				ps.Rating = cells[5]
-				ps.Gross = cells[6]
-				ps.Net = cells[7]
-				if len(cells) > 8 {
-					ps.Holes = cells[8:]
+			rc := RoundScorecard{Round: roundName, Players: []PlayerScore{}}
+			bodyRows(table).Each(func(_ int, tr *goquery.Selection) {
+				if len(rc.Players) >= maxParsedRows {
+					return
 				}
-			} else {
-				ps.Name = cells[0]
-				if len(cells) > 1 {
-					ps.Gross = cells[1]
+				cells := cellTexts(tr)
+				if len(cells) < 4 {
+					return
 				}
-				if len(cells) > 2 {
-					ps.Net = cells[2]
-				}
-			}
-			if ps.Name == "" {
-				return
-			}
-			players = append(players, ps)
+				rc.Players = append(rc.Players, mapPlayerRow(headers, cells))
+			})
+			res.Rounds = append(res.Rounds, rc)
 		})
-		if len(players) > 0 {
-			res.Rounds = append(res.Rounds, RoundScorecard{Round: roundName, Players: players})
-		}
 	})
 	return res, nil
 }
 
-func stripAddress(s string) string {
-	// Drop trailing comma+number street patterns lightly
-	if i := strings.Index(s, ","); i > 0 {
-		rest := strings.TrimSpace(s[i+1:])
-		if len(rest) > 0 && rest[0] >= '0' && rest[0] <= '9' {
-			return strings.TrimSpace(s[:i])
+func mapPlayerRow(headers, cells []string) PlayerScore {
+	ps := PlayerScore{}
+	var first, last string
+	for i, h := range headers {
+		if i >= len(cells) {
+			break
+		}
+		c := cells[i]
+		switch {
+		case h == "points" || h == "pts":
+			ps.Points = c
+		case h == "first name":
+			first = c
+		case h == "last name":
+			last = c
+		case h == "name" || h == "player":
+			ps.Name = c
+		case h == "flight":
+			ps.Flight = c
+		case h == "played" || h == "tee" || h == "tee played":
+			ps.Tee = c
+		case h == "slope":
+			ps.Slope = c
+		case h == "rating":
+			ps.Rating = c
+		case strings.Contains(h, "gross"):
+			ps.Gross = c
+		case strings.Contains(h, "net"):
+			ps.Net = c
+		case isHoleNumber(h):
+			ps.Holes = append(ps.Holes, c)
 		}
 	}
-	return s
+	if ps.Name == "" {
+		ps.Name = strings.TrimSpace(first + " " + last)
+	}
+	return ps
+}
+
+func isHoleNumber(h string) bool {
+	if h == "" || len(h) > 2 {
+		return false
+	}
+	for _, r := range h {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func itoa(i int) string {
+	const digits = "0123456789"
+	if i < 10 {
+		return string(digits[i])
+	}
+	return itoa(i/10) + string(digits[i%10])
 }

@@ -1,10 +1,13 @@
 package mcp
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	mcplib "github.com/mark3labs/mcp-go/mcp"
@@ -46,6 +49,34 @@ func TestMemberToolHandlers(t *testing.T) {
 		_, _ = w.Write(ajax)
 	})
 	mux.HandleFunc("/state-events/", serveFix(t, "state_events.html"))
+
+	// Fake Golf Genius: /sso_gg redirects to a public event site.
+	var ggHits int
+	gg := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/sso_gg" || r.Method != http.MethodGet || r.Header.Get("Cookie") != "" {
+			http.Error(w, "unexpected", http.StatusBadRequest)
+			return
+		}
+		ggHits++
+		ids := map[string]string{"u1": "13000000000000000001", "u2": "13000000000000000002", "u3": "13000000000000000003"}
+		tok := strings.TrimPrefix(strings.TrimSuffix(r.URL.Query().Get("token"), "=="), "SYNTHETIC-FIXTURE-TOKEN-")
+		id, ok := ids[tok]
+		if !ok {
+			http.Redirect(w, r, "/", http.StatusFound)
+			return
+		}
+		http.Redirect(w, r, "/websites/"+id, http.StatusFound)
+	}))
+	defer gg.Close()
+	findHTML, _ := os.ReadFile(filepath.Join("..", "..", "testdata", "fixtures", "member_find_events.html"))
+	findHTML = []byte(strings.ReplaceAll(string(findHTML), "https://www.golfgenius.com", gg.URL))
+	resultsHTML, _ := os.ReadFile(filepath.Join("..", "..", "testdata", "fixtures", "member_view_results.html"))
+	mux.HandleFunc("/app/find-events", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(findHTML)
+	})
+	mux.HandleFunc("/app/view-results", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(resultsHTML)
+	})
 	hs := httptest.NewServer(mux)
 	defer hs.Close()
 
@@ -68,6 +99,9 @@ func TestMemberToolHandlers(t *testing.T) {
 		Snapshot: mustSnap(t, dataDir),
 	}
 	s.Scraper.BaseState = hs.URL + "/state-events/"
+	ggURL, _ := url.Parse(gg.URL)
+	s.Portal.Resolver.BaseHost = ggURL.Host
+	s.Portal.Resolver.Scheme = "http"
 
 	mustOK := func(t *testing.T, res *mcplib.CallToolResult) {
 		t.Helper()
@@ -87,4 +121,72 @@ func TestMemberToolHandlers(t *testing.T) {
 	mustOK(t, call(t, s.handleTournamentResults, map[string]any{"tournament_id": "99"}))
 	mustOK(t, call(t, s.handleLeaderboards, map[string]any{"kind": "rankings"}))
 	mustOK(t, call(t, s.handleLookupMember, map[string]any{"name": "Sample"}))
+
+	// find_events: UT in March, sorted by date, with resolved public links.
+	res := call(t, s.handleFindEvents, map[string]any{"state": "ut", "date_from": "2027-03-01", "date_to": "2027-03-31"})
+	mustOK(t, res)
+	var fe struct {
+		Total  int                   `json:"total"`
+		Events []portal.ListingEvent `json:"events"`
+	}
+	decodeResult(t, res, &fe)
+	if fe.Total != 3 || len(fe.Events) != 3 {
+		t.Fatalf("find_events = %+v", fe)
+	}
+	wantDates := []string{"2027-03-05", "2027-03-06", "2027-03-07"}
+	for i, e := range fe.Events {
+		if e.Date != wantDates[i] {
+			t.Fatalf("not date sorted: %+v", fe.Events)
+		}
+		if !strings.HasPrefix(e.EventURL, "http://"+ggURL.Host+"/websites/1300000000000000000") {
+			t.Fatalf("event %d url = %q note=%q", i, e.EventURL, e.LinkNote)
+		}
+	}
+	if text := resultText(res); strings.Contains(text, "token") || strings.Contains(text, "SYNTHETIC-FIXTURE-TOKEN") || strings.Contains(text, "sso_gg") {
+		t.Fatalf("sso token leaked: %s", text)
+	}
+	hitsAfterFirst := ggHits
+	mustOK(t, call(t, s.handleFindEvents, map[string]any{"state": "UT", "date_from": "2027-03-01", "date_to": "2027-03-31"}))
+	if ggHits != hitsAfterFirst {
+		t.Fatalf("event links were not cached (%d -> %d)", hitsAfterFirst, ggHits)
+	}
+	noLinks := call(t, s.handleFindEvents, map[string]any{"state": "NV", "resolve_links": "false"})
+	mustOK(t, noLinks)
+	if strings.Contains(resultText(noLinks), "event_url") {
+		t.Fatal("resolve_links=false still resolved")
+	}
+	if r := call(t, s.handleFindEvents, map[string]any{"state": "UT", "resolve_links": "maybe"}); !r.IsError {
+		t.Fatal("expected resolve_links validation error")
+	}
+
+	// find_results: newest first, with ids usable by tournament_results.
+	rr := call(t, s.handleFindResults, map[string]any{"state": "NV"})
+	mustOK(t, rr)
+	var fr struct {
+		Total   int                   `json:"total"`
+		Results []portal.ListingEvent `json:"results"`
+	}
+	decodeResult(t, rr, &fr)
+	if fr.Total != 2 || fr.Results[0].Date != "2026-11-02" || fr.Results[0].ResultID != "12000000000000000001" ||
+		fr.Results[0].PortalURL != "https://vgagolf.org/app/past-tournaments/12000000000000000001" {
+		t.Fatalf("find_results = %+v", fr)
+	}
+	mustOK(t, call(t, s.handleTournamentResults, map[string]any{"tournament_id": fr.Results[0].ResultID}))
+}
+
+func resultText(res *mcplib.CallToolResult) string {
+	var b strings.Builder
+	for _, c := range res.Content {
+		if tc, ok := c.(mcplib.TextContent); ok {
+			b.WriteString(tc.Text)
+		}
+	}
+	return b.String()
+}
+
+func decodeResult(t *testing.T, res *mcplib.CallToolResult, v any) {
+	t.Helper()
+	if err := json.Unmarshal([]byte(resultText(res)), v); err != nil {
+		t.Fatalf("decode: %v: %s", err, resultText(res))
+	}
 }
