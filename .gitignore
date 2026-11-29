@@ -27,7 +27,7 @@ cookies.json
 *.cookies
 *.jar
 .cache/
-cache/
+/cache/
 *.snapshot.json
 snapshot.json
 snapshot_*.json
