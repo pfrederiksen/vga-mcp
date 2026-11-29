@@ -3,6 +3,7 @@ package portal
 import (
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -32,15 +33,31 @@ const (
 var golfGeniusEventPath = regexp.MustCompile(`^/(websites|pages)/(\d{5,25})/?$`)
 
 // LinkResolver turns SSO links into stable public event-site URLs.
+// The target host and scheme are fixed to https://www.golfgenius.com and can
+// only be redirected to a loopback test server via UseLoopbackForTest.
 type LinkResolver struct {
 	HTTP  *http.Client
 	Cache *cache.Cache
-	// BaseHost overrides the allowed host for tests (default www.golfgenius.com).
-	BaseHost string
-	Scheme   string
+
+	host   string
+	scheme string
 
 	mu   sync.Mutex
 	last time.Time
+}
+
+// UseLoopbackForTest points the resolver at a local httptest server
+// ("127.0.0.1:port" or "localhost:port"). Any other host is refused.
+func (r *LinkResolver) UseLoopbackForTest(hostport string) error {
+	h, _, err := net.SplitHostPort(hostport)
+	if err != nil {
+		return fmt.Errorf("invalid test host")
+	}
+	if ip := net.ParseIP(h); h != "localhost" && (ip == nil || !ip.IsLoopback()) {
+		return fmt.Errorf("test host must be loopback")
+	}
+	r.host, r.scheme = hostport, "http"
+	return nil
 }
 
 // NewLinkResolver builds a resolver with no cookie jar and no redirect following.
@@ -56,9 +73,9 @@ func NewLinkResolver(c *cache.Cache) *LinkResolver {
 				return http.ErrUseLastResponse
 			},
 		},
-		Cache:    c,
-		BaseHost: golfGeniusHost,
-		Scheme:   "https",
+		Cache:  c,
+		host:   golfGeniusHost,
+		scheme: "https",
 	}
 }
 
@@ -67,7 +84,7 @@ func (r *LinkResolver) validSSO(raw string) (*url.URL, error) {
 	if err != nil {
 		return nil, fmt.Errorf("invalid event link")
 	}
-	if u.Scheme != r.Scheme || !strings.EqualFold(u.Host, r.BaseHost) || u.Path != golfGeniusSSO {
+	if u.Scheme != r.scheme || !strings.EqualFold(u.Host, r.host) || u.Path != golfGeniusSSO || u.User != nil {
 		return nil, fmt.Errorf("unexpected event link host")
 	}
 	return u, nil
@@ -123,12 +140,13 @@ func (r *LinkResolver) resolveOnce(sso string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("event link redirect invalid")
 	}
-	if !strings.EqualFold(loc.Host, r.BaseHost) {
+	if !strings.EqualFold(loc.Host, r.host) || loc.Scheme != r.scheme {
 		return "", fmt.Errorf("event link redirected off-site")
 	}
 	m := golfGeniusEventPath.FindStringSubmatch(loc.Path)
 	if m == nil {
 		return "", fmt.Errorf("event has no public event site yet")
 	}
-	return fmt.Sprintf("%s://%s/%s/%s", r.Scheme, r.BaseHost, m[1], m[2]), nil
+	// Rebuild from the validated path only: no query, fragment or userinfo.
+	return fmt.Sprintf("%s://%s/%s/%s", r.scheme, r.host, m[1], m[2]), nil
 }

@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/PuerkitoBio/goquery"
 
@@ -31,7 +33,21 @@ type Session struct {
 	Jar     *PersistentJar
 	BaseURL string // override for tests, default https://vgagolf.org
 	Logger  *slog.Logger
+
+	// LoginCooldown is how long to wait after a failed login before posting
+	// credentials again (protects the account from lockout and avoids
+	// hammering the portal). Zero means DefaultLoginCooldown.
+	LoginCooldown time.Duration
+
+	loginMu       sync.Mutex
+	lastLoginFail time.Time
 }
+
+// DefaultLoginCooldown is the minimum gap between failed login attempts.
+const DefaultLoginCooldown = 5 * time.Minute
+
+// ErrLoginCoolingDown is returned while a previous login failure is recent.
+var ErrLoginCoolingDown = fmt.Errorf("login recently failed; retrying later")
 
 // NewSession builds a session. baseURL empty means production.
 func NewSession(creds *Credentials, jar *PersistentJar, baseURL string) *Session {
@@ -158,11 +174,31 @@ func (s *Session) validateLoginDest(dest string) error {
 	return nil
 }
 
-// Login performs a CSRF-aware login POST. Credentials are only sent after destination validation.
+// Login performs a CSRF-aware login POST. Credentials are only sent after
+// destination validation. After a failure, further attempts are refused for
+// LoginCooldown so bad credentials cannot trigger repeated POSTs.
 func (s *Session) Login() error {
 	if !s.Enabled() {
 		return fmt.Errorf("credentials not configured")
 	}
+	s.loginMu.Lock()
+	defer s.loginMu.Unlock()
+	cooldown := s.LoginCooldown
+	if cooldown <= 0 {
+		cooldown = DefaultLoginCooldown
+	}
+	if !s.lastLoginFail.IsZero() && time.Since(s.lastLoginFail) < cooldown {
+		return ErrLoginCoolingDown
+	}
+	if err := s.login(); err != nil {
+		s.lastLoginFail = time.Now()
+		return err
+	}
+	s.lastLoginFail = time.Time{}
+	return nil
+}
+
+func (s *Session) login() error {
 
 	req, err := http.NewRequest(http.MethodGet, s.loginURL(), nil)
 	if err != nil {

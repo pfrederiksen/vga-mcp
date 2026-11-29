@@ -16,8 +16,9 @@ func testResolver(t *testing.T, h http.HandlerFunc) (*LinkResolver, string) {
 	t.Cleanup(srv.Close)
 	u, _ := url.Parse(srv.URL)
 	r := NewLinkResolver(cache.New())
-	r.BaseHost = u.Host
-	r.Scheme = "http"
+	if err := r.UseLoopbackForTest(u.Host); err != nil {
+		t.Fatal(err)
+	}
 	return r, srv.URL
 }
 
@@ -37,7 +38,7 @@ func TestResolveFollowsNothingAndKeepsOnlyPublicPath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != "http://"+r.BaseHost+"/websites/13000000000000000009" {
+	if got != "http://"+r.host+"/websites/13000000000000000009" {
 		t.Fatal(got)
 	}
 	if _, err := r.Resolve("k", base+"/sso_gg?token=secret-token"); err != nil || hits != 1 {
@@ -70,7 +71,8 @@ func TestResolveRejectsUnexpectedTargets(t *testing.T) {
 	for _, bad := range []string{
 		"https://evil.example/sso_gg?token=x",
 		base + "/websites/1?token=x",
-		"ftp://" + r.BaseHost + "/sso_gg",
+		"ftp://" + r.host + "/sso_gg",
+		"http://user:pw@" + r.host + "/sso_gg?token=x",
 		"::not a url",
 	} {
 		if _, err := r.Resolve(bad, bad); err == nil {
@@ -81,10 +83,48 @@ func TestResolveRejectsUnexpectedTargets(t *testing.T) {
 
 func TestResolveTransportErrorHidesToken(t *testing.T) {
 	r := NewLinkResolver(cache.New())
-	r.BaseHost = "127.0.0.1:1"
-	r.Scheme = "http"
+	if err := r.UseLoopbackForTest("127.0.0.1:1"); err != nil {
+		t.Fatal(err)
+	}
 	_, err := r.Resolve("k", "http://127.0.0.1:1/sso_gg?token=secret-token")
 	if err == nil || strings.Contains(err.Error(), "secret-token") {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestResolverDefaultsAndTestOverrideAreLocked(t *testing.T) {
+	r := NewLinkResolver(nil)
+	if r.host != "www.golfgenius.com" || r.scheme != "https" {
+		t.Fatalf("defaults %s %s", r.scheme, r.host)
+	}
+	for _, bad := range []string{"evil.example:80", "10.0.0.5:8080", "vgagolf.org:443", "nohostport"} {
+		if err := r.UseLoopbackForTest(bad); err == nil {
+			t.Fatalf("accepted test host %q", bad)
+		}
+	}
+	// Production resolver refuses anything but https://www.golfgenius.com/sso_gg.
+	for _, bad := range []string{
+		"http://www.golfgenius.com/sso_gg?token=x",
+		"https://golfgenius.com/sso_gg?token=x",
+		"https://www.golfgenius.com.evil.example/sso_gg?token=x",
+		"https://www.golfgenius.com/register?token=x",
+		"https://vgagolf.org/app/register",
+	} {
+		if _, err := r.validSSO(bad); err == nil {
+			t.Fatalf("accepted %q", bad)
+		}
+	}
+	if _, err := r.validSSO("https://www.golfgenius.com/sso_gg?token=abc"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestResolveRejectsSchemeDowngradeRedirect(t *testing.T) {
+	r, base := testResolver(t, func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Location", "https://"+req.Host+"/websites/13000000000000000001")
+		w.WriteHeader(http.StatusFound)
+	})
+	if _, err := r.Resolve("k", base+"/sso_gg?token=t"); err == nil {
+		t.Fatal("accepted scheme change in redirect")
 	}
 }

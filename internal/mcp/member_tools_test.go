@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -100,8 +101,9 @@ func TestMemberToolHandlers(t *testing.T) {
 	}
 	s.Scraper.BaseState = hs.URL + "/state-events/"
 	ggURL, _ := url.Parse(gg.URL)
-	s.Portal.Resolver.BaseHost = ggURL.Host
-	s.Portal.Resolver.Scheme = "http"
+	if err := s.Portal.Resolver.UseLoopbackForTest(ggURL.Host); err != nil {
+		t.Fatal(err)
+	}
 
 	mustOK := func(t *testing.T, res *mcplib.CallToolResult) {
 		t.Helper()
@@ -172,6 +174,64 @@ func TestMemberToolHandlers(t *testing.T) {
 		t.Fatalf("find_results = %+v", fr)
 	}
 	mustOK(t, call(t, s.handleTournamentResults, map[string]any{"tournament_id": fr.Results[0].ResultID}))
+
+	// No member tool output may carry credentials, CSRF tokens, SSO tokens,
+	// profile ids or the street address.
+	var all strings.Builder
+	for _, c := range []struct {
+		h    func(context.Context, mcplib.CallToolRequest) (*mcplib.CallToolResult, error)
+		args map[string]any
+	}{
+		{s.handleAuthStatus, nil}, {s.handleMyProfileSummary, nil}, {s.handleMyStats, nil},
+		{s.handleMyRankings, nil}, {s.handleMyHandicapHistory, nil}, {s.handleMyRecentScores, nil},
+		{s.handleMyTournamentHistory, nil}, {s.handleMyUpcomingEvents, nil},
+		{s.handleTournamentResults, map[string]any{"tournament_id": "12000000000000000001"}},
+		{s.handleLeaderboards, map[string]any{"kind": "rankings"}},
+		{s.handleLookupMember, map[string]any{"name": "Sample"}},
+		{s.handleFindEvents, map[string]any{"state": "all"}},
+		{s.handleFindResults, map[string]any{"state": "all"}},
+	} {
+		all.WriteString(resultText(call(t, c.h, c.args)))
+	}
+	out := all.String()
+	for _, bad := range []string{"member@example.com", "secret", "synthetic-csrf", "_token", "sso_gg",
+		"SYNTHETIC-FIXTURE-TOKEN", "view-user", "10001", "Fixture Lane", "01/02/2020"} {
+		if strings.Contains(out, bad) {
+			t.Errorf("member tool output contains %q", bad)
+		}
+	}
+}
+
+func TestFindToolsValidateInput(t *testing.T) {
+	jar, _ := auth.NewPersistentJar("")
+	sess := auth.NewSession(&auth.Credentials{Email: "member@example.com", Password: "secret"}, jar, "http://127.0.0.1:1")
+	s := &Server{Session: sess, Portal: portal.NewClient(sess, cache.New())}
+	bad := []map[string]any{
+		{},
+		{"state": "Utah"},
+		{"state": "U1"},
+		{"state": "UT", "date_from": "03/05/2027"},
+		{"state": "UT", "date_to": "2027-13-01"},
+		{"state": "UT", "query": strings.Repeat("x", 500)},
+		{"state": "UT", "limit": "51"},
+		{"state": "UT", "limit": "-1"},
+		{"state": "UT", "resolve_links": "sometimes"},
+	}
+	for _, a := range bad {
+		if r := call(t, s.handleFindEvents, a); !r.IsError {
+			t.Errorf("find_events accepted %v", a)
+		}
+	}
+	for _, a := range []map[string]any{{}, {"state": "NV", "page": "0"}, {"state": "NV", "page_size": "101"}, {"state": "NV", "page": "abc"}} {
+		if r := call(t, s.handleFindResults, a); !r.IsError {
+			t.Errorf("find_results accepted %v", a)
+		}
+	}
+	for _, id := range []string{"", "12a", "../1", strings.Repeat("1", 26)} {
+		if r := call(t, s.handleTournamentResults, map[string]any{"tournament_id": id}); !r.IsError {
+			t.Errorf("tournament_results accepted %q", id)
+		}
+	}
 }
 
 func resultText(res *mcplib.CallToolResult) string {

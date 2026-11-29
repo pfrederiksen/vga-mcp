@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -8,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestValidateCredentialDestination(t *testing.T) {
@@ -222,5 +224,53 @@ func TestAuthStatusLogsInWhenNoSession(t *testing.T) {
 	}
 	if st2 := sess.AuthStatus(); !st2.SessionValid || posts != 1 {
 		t.Fatalf("second status=%+v posts=%d", st2, posts)
+	}
+}
+
+func TestFailedLoginCooldownAndNoSecretsInErrors(t *testing.T) {
+	loginHTML, _ := os.ReadFile(filepath.Join("..", "..", "testdata", "fixtures", "member_login.html"))
+	posts := 0
+	mux := http.NewServeMux()
+	mux.HandleFunc("/app/login", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			posts++
+			http.Redirect(w, r, "/app/login", http.StatusFound)
+			return
+		}
+		_, _ = w.Write(loginHTML)
+	})
+	mux.HandleFunc("/app/dashboard", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/app/login", http.StatusFound)
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	jar, _ := NewPersistentJar("")
+	sess := NewSession(&Credentials{Email: "member@example.com", Password: "wrong-pass-123"}, jar, srv.URL)
+
+	err1 := sess.Login()
+	if err1 == nil || posts != 1 {
+		t.Fatalf("first login err=%v posts=%d", err1, posts)
+	}
+	err2 := sess.Login()
+	if !errors.Is(err2, ErrLoginCoolingDown) || posts != 1 {
+		t.Fatalf("second login should be refused without a POST: err=%v posts=%d", err2, posts)
+	}
+	if _, err := sess.Get("/app/dashboard"); err == nil || posts != 1 {
+		t.Fatalf("Get during cooldown err=%v posts=%d", err, posts)
+	}
+	if st := sess.AuthStatus(); st.SessionValid || posts != 1 {
+		t.Fatalf("auth_status during cooldown %+v posts=%d", st, posts)
+	}
+	for _, e := range []error{err1, err2} {
+		msg := e.Error()
+		if strings.Contains(msg, "wrong-pass-123") || strings.Contains(msg, "member@example.com") || strings.Contains(msg, "_token") {
+			t.Fatalf("secret in error: %q", msg)
+		}
+	}
+	sess.LoginCooldown = time.Millisecond
+	time.Sleep(5 * time.Millisecond)
+	_ = sess.Login()
+	if posts != 2 {
+		t.Fatalf("expected retry after cooldown, posts=%d", posts)
 	}
 }

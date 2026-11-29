@@ -156,3 +156,28 @@ func TestBearerMiddleware(t *testing.T) {
 		t.Fatalf("status %d", rr2.Code)
 	}
 }
+
+// Only the event-link resolver may reference Golf Genius, and only its
+// single-sign-on path.
+func TestGolfGeniusReferencesConfinedToResolver(t *testing.T) {
+	for _, root := range []string{filepath.Join("..", "auth"), filepath.Join("..", "portal"), filepath.Join("..", "scraper"), "."} {
+		_ = filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
+			if err != nil || info.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return nil
+			}
+			b, _ := os.ReadFile(path) // #nosec G304
+			for _, line := range strings.Split(string(b), "\n") {
+				tl := strings.TrimSpace(line)
+				if strings.HasPrefix(tl, "//") {
+					continue
+				}
+				if strings.Contains(tl, "golfgenius.com") || strings.Contains(tl, "sso_gg") {
+					if filepath.Base(path) != "eventlinks.go" && !strings.Contains(tl, "out of scope") && !strings.Contains(tl, `"golfgenius"`) {
+						t.Errorf("%s: Golf Genius reference outside resolver: %s", path, tl)
+					}
+				}
+			}
+			return nil
+		})
+	}
+}

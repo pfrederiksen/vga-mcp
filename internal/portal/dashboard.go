@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -253,8 +254,8 @@ func ParseUpcomingEvents(r io.Reader) ([]UpcomingEvent, error) {
 		a := li.Find("a").First()
 		if a.Length() > 0 {
 			ev.Name = collapse(a.Text())
-			if href, ok := a.Attr("href"); ok && isPortalURL(href) {
-				ev.URL = href
+			if href, ok := a.Attr("href"); ok {
+				ev.URL = portalLink(href)
 			}
 		}
 		if ev.Name == "" {
@@ -276,10 +277,21 @@ func ParseUpcomingEvents(r io.Reader) ([]UpcomingEvent, error) {
 	return out, nil
 }
 
-// isPortalURL reports whether href points at the VGA member portal (never
-// a third-party single-sign-on link).
-func isPortalURL(href string) bool {
-	return strings.HasPrefix(href, "https://vgagolf.org/app/") || strings.HasPrefix(href, "/app/")
+// portalLink returns href as an absolute https://vgagolf.org/app/... URL with
+// query and fragment removed, or "" for anything else (third-party or
+// single-sign-on links are never returned).
+func portalLink(href string) string {
+	u, err := url.Parse(strings.TrimSpace(href))
+	if err != nil {
+		return ""
+	}
+	if u.Host == "" && u.Scheme == "" {
+		u.Scheme, u.Host = "https", "vgagolf.org"
+	}
+	if u.Scheme != "https" || !strings.EqualFold(u.Host, "vgagolf.org") || u.User != nil || !strings.HasPrefix(u.Path, "/app/") {
+		return ""
+	}
+	return "https://vgagolf.org" + u.EscapedPath()
 }
 
 // ownText returns an element's direct text nodes, excluding child elements.

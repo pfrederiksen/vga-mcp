@@ -79,12 +79,16 @@ func ParseEventListing(r io.Reader) ([]ListingEvent, error) {
 				attrs[string(k)] = string(v)
 			}
 			p.start(string(tn), attrs)
-			if len(p.out) >= maxParsedRows*4 {
+			if len(p.out) >= maxListingEvents {
 				return p.out, nil
 			}
 		case html.TextToken:
-			if p.capture != "" || p.inH3 {
-				p.buf.Write(z.Text())
+			if (p.capture != "" || p.inH3) && p.buf.Len() < maxListingFieldBytes {
+				t := z.Text()
+				if room := maxListingFieldBytes - p.buf.Len(); len(t) > room {
+					t = t[:room]
+				}
+				p.buf.Write(t)
 			}
 		case html.EndTagToken:
 			tn, _ := z.TagName()
@@ -92,6 +96,13 @@ func ParseEventListing(r io.Reader) ([]ListingEvent, error) {
 		}
 	}
 }
+
+// maxListingFieldBytes caps any captured title/date/heading text so a hostile
+// page cannot grow one field without bound. maxListingEvents caps rows.
+const (
+	maxListingFieldBytes = 512
+	maxListingEvents     = 20000
+)
 
 type listingParser struct {
 	out             []ListingEvent

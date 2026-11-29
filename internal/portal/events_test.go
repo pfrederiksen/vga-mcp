@@ -97,3 +97,40 @@ func TestStateCodeForName(t *testing.T) {
 		t.Fatal("state map")
 	}
 }
+
+func TestListingCapsFieldLength(t *testing.T) {
+	huge := strings.Repeat("A", 1<<20)
+	in := `<div class="t-event"><span class="t-event-title">UT - ` + huge + ` - City</span></div>`
+	ev, err := ParseEventListing(strings.NewReader(in))
+	if err != nil || len(ev) != 1 {
+		t.Fatalf("ev=%d err=%v", len(ev), err)
+	}
+	if len(ev[0].Title) > maxListingFieldBytes {
+		t.Fatalf("title len %d", len(ev[0].Title))
+	}
+}
+
+func TestListingCapsRowCount(t *testing.T) {
+	row := `<div class="t-event"><span class="t-event-title">UT - X - Y</span></div>`
+	ev, _ := ParseEventListing(strings.NewReader(strings.Repeat(row, maxListingEvents+50)))
+	if len(ev) > maxListingEvents {
+		t.Fatalf("rows %d", len(ev))
+	}
+}
+
+func TestPortalLinkAllowlist(t *testing.T) {
+	cases := map[string]string{
+		"https://vgagolf.org/app/find-events":            "https://vgagolf.org/app/find-events",
+		"/app/past-tournaments/12?x=1#f":                 "https://vgagolf.org/app/past-tournaments/12",
+		"https://www.golfgenius.com/sso_gg?token=secret": "",
+		"http://vgagolf.org/app/x":                       "",
+		"https://user:pw@vgagolf.org/app/x":              "",
+		"https://vgagolf.org/state-events/":              "",
+		"javascript:alert(1)":                            "",
+	}
+	for in, want := range cases {
+		if got := portalLink(in); got != want {
+			t.Errorf("portalLink(%q) = %q want %q", in, got, want)
+		}
+	}
+}
