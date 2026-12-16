@@ -7,7 +7,7 @@ RUN go mod download
 COPY . .
 RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /out/vga-mcp ./cmd/vga-mcp
 
-FROM alpine:3.21.3
+FROM alpine:3.25.0
 RUN apk add --no-cache ca-certificates \
   && adduser -D -H -u 10001 appuser
 WORKDIR /home/appuser
