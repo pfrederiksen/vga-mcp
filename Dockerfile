@@ -1,5 +1,5 @@
 # Multi-stage build for vga-mcp. No secrets are baked into the image.
-FROM golang:1.27.4-alpine AS builder
+FROM golang:1.27.5-alpine AS builder
 WORKDIR /src
 RUN apk add --no-cache git ca-certificates
 COPY go.mod go.sum ./
